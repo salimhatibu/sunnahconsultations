@@ -5,6 +5,11 @@
   "compatibility_date": "2026-11-17",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "routes": [
+    { "pattern": "sunnahconsultations.co.uk", "custom_domain": true },
+    // Sent on to the address above by worker.ts.
+    { "pattern": "www.sunnahconsultations.co.uk", "custom_domain": true }
+  ],
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true, "traces": { "enabled": true } },
@@ -19,8 +24,10 @@
   ],
   // Public settings. Secrets are listed in .dev.vars.example and set with `wrangler secret put`.
   "vars": {
-    "PUBLIC_URL": "https://sunnahconsultations.salimhatibu786.workers.dev",
-    "ADMIN_URL": "https://sunnahconsultations-admin.salimhatibu786.workers.dev",
+    "PUBLIC_URL": "https://sunnahconsultations.co.uk",
+    "ADMIN_URL": "https://admin.sunnahconsultations.co.uk",
+    // Search engines are kept out until this is "true".
+    "ALLOW_INDEXING": "false",
     "EMAIL_LIVE": "false",
     "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
     "STRIPE_PUBLISHABLE_KEY": "",

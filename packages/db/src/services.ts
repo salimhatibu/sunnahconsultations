@@ -16,7 +16,7 @@ export const emailFrom = (env: Vars): EmailConfig => ({
 })
 export const isLocal = (env: Vars) => /^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(siteFrom(env).url)
 /** Search engines stay out until the site has its own domain. */
-export const isIndexable = (env: Vars) => /^https:/.test(siteFrom(env).url) && !/\.workers\.dev$/.test(new URL(siteFrom(env).url).hostname)
+export const isIndexable = (env: Vars) => env.ALLOW_INDEXING === "true" && /^https:/.test(siteFrom(env).url) && !/\.workers\.dev$/.test(new URL(siteFrom(env).url).hostname)
 
 const local = (env: Vars, value: string | undefined) => (isLocal(env) ? value : undefined)
 export const realtimeFrom = (env: Vars): Realtime | null =>

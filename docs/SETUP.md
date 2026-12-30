@@ -4,7 +4,7 @@ Do steps 1 to 6 for a preview on `workers.dev`, with Stripe in test mode. Take r
 
 Type secrets into the `wrangler secret put` prompt. Never put them in a file that is committed, or in a chat. Run `web` commands in `apps/web` and `admin` commands in `apps/admin`.
 
-> **Done on 30 December 2026:** steps 1, 2 and 5. The preview is at <https://sunnahconsultations.salimhatibu786.workers.dev>, and its admin at <https://sunnahconsultations-admin.salimhatibu786.workers.dev> stays locked until step 4.
+> **Done on 30 December 2026:** steps 1, 2, 4 and 5, and the domain in step 8. The site is at <https://sunnahconsultations.co.uk> and the admin at <https://admin.sunnahconsultations.co.uk>.
 
 ## 1. Cloudflare storage
 
@@ -29,7 +29,7 @@ In both `wrangler.jsonc` files set:
 - `PUBLIC_URL` to `https://sunnahconsultations.<your-subdomain>.workers.dev`
 - `ADMIN_URL` to `https://sunnahconsultations-admin.<your-subdomain>.workers.dev`
 
-Search engines are told to stay away while the address ends in `workers.dev`.
+Search engines are told to stay away until `ALLOW_INDEXING` is `"true"` in `apps/web/wrangler.jsonc`, and always on a `workers.dev` address.
 
 ## 3. Services
 
@@ -86,7 +86,8 @@ These have not been run against the real services:
 2. Update the addresses in Turnstile, Access, Stripe, Lulu and Resend.
 3. Verify the domain with Resend. Set `EMAIL_FROM` and `EMAIL_REPLY_TO`, then `EMAIL_LIVE` to `"true"` in both apps.
 4. Swap Stripe's test keys and webhook secret for the live ones. When ready to print, set `LULU_ENVIRONMENT` to `production` with production keys.
-5. Deploy both. Old `workers.dev` links move to the new address, and search engines are allowed in.
+5. Deploy both. Old `workers.dev` and `www` links move to the new address.
+6. When the site is ready for the public, set `ALLOW_INDEXING` to `"true"` and deploy the public site.
 
 ## Good to know
 

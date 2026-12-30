@@ -5,6 +5,7 @@
   "compatibility_date": "2026-11-17",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "routes": [{ "pattern": "admin.sunnahconsultations.co.uk", "custom_domain": true }],
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true, "traces": { "enabled": true } },
@@ -19,10 +20,10 @@
   ],
   // Without ACCESS_TEAM_DOMAIN and ACCESS_AUD the admin stays locked. See docs/SETUP.md.
   "vars": {
-    "PUBLIC_URL": "https://sunnahconsultations.salimhatibu786.workers.dev",
-    "ADMIN_URL": "https://sunnahconsultations-admin.salimhatibu786.workers.dev",
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": "",
+    "PUBLIC_URL": "https://sunnahconsultations.co.uk",
+    "ADMIN_URL": "https://admin.sunnahconsultations.co.uk",
+    "ACCESS_TEAM_DOMAIN": "salimhatibu786.cloudflareaccess.com",
+    "ACCESS_AUD": "0de7d0a5dff69f81c0152059e018207302fd6d355b78483c34561b16163c20b5",
     "EMAIL_LIVE": "false",
     "LULU_ENVIRONMENT": "sandbox"
   }
