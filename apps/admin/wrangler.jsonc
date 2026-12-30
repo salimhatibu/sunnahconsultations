@@ -11,7 +11,7 @@
   // Holds, refunds, reminders, newsletters and queued email. The public site has no schedule of its own.
   "triggers": { "crons": ["* * * * *"] },
   "d1_databases": [
-    { "binding": "DB", "database_name": "sunnahconsultations", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../../packages/db/migrations" }
+    { "binding": "DB", "database_name": "sunnahconsultations", "database_id": "d34b89f2-4a67-4eda-b8b9-37bde33f9ac3", "preview_database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../../packages/db/migrations" }
   ],
   "r2_buckets": [
     { "binding": "MEDIA", "bucket_name": "sunnahconsultations-media" },
@@ -19,8 +19,8 @@
   ],
   // Without ACCESS_TEAM_DOMAIN and ACCESS_AUD the admin stays locked. See docs/SETUP.md.
   "vars": {
-    "PUBLIC_URL": "http://localhost:3000",
-    "ADMIN_URL": "http://localhost:3001",
+    "PUBLIC_URL": "https://sunnahconsultations.salimhatibu786.workers.dev",
+    "ADMIN_URL": "https://sunnahconsultations-admin.salimhatibu786.workers.dev",
     "ACCESS_TEAM_DOMAIN": "",
     "ACCESS_AUD": "",
     "EMAIL_LIVE": "false",

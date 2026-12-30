@@ -23,3 +23,6 @@ PRINT_LINK_SECRET=local-print-links
 # Local stand-ins, used only on localhost.
 CF_API_URL=
 LULU_API_URL=
+# Local addresses, used in place of the live ones in wrangler.jsonc.
+PUBLIC_URL=http://localhost:3000
+ADMIN_URL=http://localhost:3001

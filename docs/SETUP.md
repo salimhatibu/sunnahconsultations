@@ -4,13 +4,15 @@ Do steps 1 to 6 for a preview on `workers.dev`, with Stripe in test mode. Take r
 
 Type secrets into the `wrangler secret put` prompt. Never put them in a file that is committed, or in a chat. Run `web` commands in `apps/web` and `admin` commands in `apps/admin`.
 
+> **Done on 30 December 2026:** steps 1, 2 and 5. The preview is at <https://sunnahconsultations.salimhatibu786.workers.dev>, and its admin at <https://sunnahconsultations-admin.salimhatibu786.workers.dev> stays locked until step 4.
+
 ## 1. Cloudflare storage
 
     npx wrangler d1 create sunnahconsultations --location weur
     npx wrangler r2 bucket create sunnahconsultations-media
     npx wrangler r2 bucket create sunnahconsultations-library
 
-- Put the database id in `database_id` in **both** `wrangler.jsonc` files.
+- Put the database id in `database_id` in **both** `wrangler.jsonc` files. Leave `preview_database_id` alone: it is what keeps the local database separate.
 - Leave both buckets private. The sites serve images themselves, and book files only after checking ownership.
 
 Create the tables and the starting settings, from `apps/web`:

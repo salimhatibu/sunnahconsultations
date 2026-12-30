@@ -18,3 +18,6 @@ CF_API_URL=
 LULU_API_URL=
 # The code in your Stream playback address: customer-<code>.cloudflarestream.com
 STREAM_CUSTOMER_CODE=
+# Local addresses, used in place of the live ones in wrangler.jsonc.
+PUBLIC_URL=http://localhost:3000
+ADMIN_URL=http://localhost:3001
