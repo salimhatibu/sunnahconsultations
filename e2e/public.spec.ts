@@ -1,0 +1,121 @@
+import { expect, test, type Page } from "@playwright/test"
+
+const unique = () => `test-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`
+/** The bot check fills in its answer a moment after the form appears. */
+const human = (page: Page) => expect(page.locator('[name="cf-turnstile-response"]').first()).toHaveValue(/.+/, { timeout: 20_000 })
+const PASSWORD = "local test password"
+
+async function buyDigital(page: Page) {
+  const email = unique()
+  await page.goto("/books/before-the-nikah")
+  await page.getByRole("button", { name: /Add to bag/ }).click()
+  await page.waitForURL("**/bag")
+  await page.getByRole("link", { name: /Checkout/ }).click()
+  await page.waitForURL("**/checkout")
+  await page.getByLabel("Email address").fill(email)
+  await page.getByLabel("Full name").fill("Test Reader")
+  await page.getByLabel("Create a password").fill(PASSWORD)
+  await human(page)
+  await page.getByRole("button", { name: /^Pay £9\.00/ }).click()
+  await page.waitForURL("**/checkout/done**")
+  await expect(page.getByRole("heading", { name: "Your book is ready." })).toBeVisible()
+  return email
+}
+
+test("buy a book, read it, and nobody else can", async ({ page, browser }) => {
+  await buyDigital(page)
+  await page.getByRole("link", { name: /Read book/ }).click()
+  await expect(page.getByText("1 / 12")).toBeVisible({ timeout: 20_000 })
+  await page.getByRole("button", { name: "Next page" }).click()
+  await expect(page.getByText("2 / 12")).toBeVisible()
+  await page.getByRole("button", { name: "Bookmark" }).click()
+  await page.waitForResponse((r) => r.url().endsWith("/progress") && r.status() === 204)
+  await page.reload()
+  await expect(page.getByText("2 / 12")).toBeVisible({ timeout: 20_000 })
+  // Opened as a page, the file is refused, even for its owner.
+  expect((await page.goto("/api/library/before-the-nikah/file"))?.status()).toBe(403)
+  const stranger = await browser.newContext()
+  expect((await stranger.request.get("/api/library/before-the-nikah/file")).status()).toBe(401)
+  await stranger.close()
+})
+
+test("printed copy needs an address and charges delivery", async ({ page }) => {
+  await page.goto("/books/the-marriage-journal")
+  await page.getByText("Printed copy").click()
+  await page.getByRole("button", { name: /Add to bag/ }).click()
+  await page.waitForURL("**/bag")
+  await page.getByRole("link", { name: /Checkout/ }).click()
+  await page.waitForURL("**/checkout")
+  await page.getByLabel("Email address").fill(unique())
+  await page.getByLabel("Full name").fill("Test Reader")
+  await page.getByLabel("Create a password").fill(PASSWORD)
+  await page.locator("#ship-name").fill("Test Reader")
+  await page.locator("#line1").fill("1 High Street")
+  await page.locator("#city").fill("Leeds")
+  await page.locator("#postcode").fill("nonsense")
+  await page.locator("#phone").fill("07000000000")
+  await human(page)
+  const pay = page.getByRole("button", { name: /^Pay £21\.95/ })
+  await pay.click()
+  await expect(page.getByText("full UK postcode")).toBeVisible()
+  await page.locator("#postcode").fill("LS1 1AA")
+  await human(page)
+  await pay.click()
+  await page.waitForURL("**/checkout/done**")
+  await expect(page.getByText("We’ll email you when your printed copy")).toBeVisible()
+})
+
+test("an existing customer is asked to sign in", async ({ page, browser }) => {
+  const email = await buyDigital(page)
+  const ctx = await browser.newContext()
+  const p = await ctx.newPage()
+  await p.goto("/account/sign-in")
+  await p.getByLabel("Email address").fill(email)
+  await p.getByLabel("Password", { exact: true }).fill("not the password")
+  await human(p)
+  await p.getByRole("button", { name: /Sign in/ }).click()
+  await expect(p.getByText("don’t match")).toBeVisible()
+  await p.getByLabel("Email address").fill(email)
+  await p.getByLabel("Password", { exact: true }).fill(PASSWORD)
+  await human(p)
+  await p.getByRole("button", { name: /Sign in/ }).click()
+  await expect(p.getByRole("heading", { name: "Your books" })).toBeVisible()
+  await expect(p.getByRole("link", { name: "Before the Nikah", exact: true })).toBeVisible()
+  await ctx.close()
+})
+
+test("request and pay for a counselling session", async ({ page }) => {
+  await page.goto("/counselling")
+  // Any day: parallel runs may take the same early slot.
+  const days = page.locator(".days .opt input")
+  await days.nth(Math.floor(Math.random() * (await days.count()))).check({ force: true })
+  await page.locator(".times .opt input").last().check({ force: true })
+  await expect(page.getByText("where you are")).toBeVisible()
+  await page.getByLabel("Full name").fill("Test Client")
+  await page.getByLabel("Email address").fill(unique())
+  await human(page)
+  await page.getByRole("button", { name: /Request session/ }).click()
+  await expect(page.getByText("We’re holding this time")).toBeVisible()
+  await page.getByRole("button", { name: /^Pay £70\.00/ }).click()
+  await page.waitForURL("**/counselling/done**")
+  await expect(page.getByRole("heading", { name: "Your request has been received." })).toBeVisible()
+})
+
+test("sign up for class updates", async ({ page }) => {
+  await page.goto("/classes")
+  await page.getByLabel("Full name").fill("Test Subscriber")
+  await page.getByLabel("Email address").fill(unique())
+  await human(page)
+  await page.getByRole("button", { name: /Get email updates/ }).click()
+  await expect(page.getByText("confirm your address")).toBeVisible()
+})
+
+test("questions open in a dialog and Escape closes it", async ({ page }) => {
+  await page.goto("/")
+  await page.getByRole("button", { name: "Can I attend counselling on my own?" }).click()
+  await expect(page.getByRole("dialog")).toContainText("attend with your spouse")
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toBeHidden()
+  await page.getByRole("button", { name: "Next recording" }).click()
+  await expect(page.getByRole("heading", { name: "Making Time for Each Other" })).toBeVisible()
+})
