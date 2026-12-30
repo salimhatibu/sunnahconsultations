@@ -26,3 +26,5 @@ LULU_API_URL=
 # Local addresses, used in place of the live ones in wrangler.jsonc.
 PUBLIC_URL=http://localhost:3000
 ADMIN_URL=http://localhost:3001
+# Cloudflare's published always-pass Turnstile test key, to match the test secret above.
+TURNSTILE_SITE_KEY=1x00000000000000000000AA

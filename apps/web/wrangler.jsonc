@@ -29,7 +29,7 @@
     // Search engines are kept out until this is "true".
     "ALLOW_INDEXING": "false",
     "EMAIL_LIVE": "false",
-    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAHJ7t2O81H-R4dBh",
     "STRIPE_PUBLISHABLE_KEY": "",
     "STREAM_CUSTOMER_CODE": "",
     "LULU_ENVIRONMENT": "sandbox"
