@@ -9,7 +9,7 @@
  */
 const ALLOWED = new Set([
   "p", "br", "hr", "h2", "h3", "h4", "strong", "b", "em", "i", "u", "s", "sub", "sup",
-  "ul", "ol", "li", "blockquote", "a", "code", "pre", "table", "thead", "tbody", "tr", "th", "td",
+  "ul", "ol", "li", "blockquote", "a", "img", "code", "pre", "table", "thead", "tbody", "tr", "th", "td",
 ])
 const VOID = new Set(["br", "hr"])
 
@@ -78,6 +78,12 @@ export function sanitizeHtml(input: string): string {
       while (open.length > at) {
         out += `</${open.pop()}>`
       }
+      continue
+    }
+    if (name === "img") {
+      // Only pictures uploaded in the admin. Anything else could track readers or break later.
+      const src = /\bsrc\s*=\s*"(\/media\/[\w./-]+)"/.exec(match[3])?.[1]
+      if (src && !src.includes("..")) out += `<img src="${src}" alt="" style="max-width:100%;height:auto">`
       continue
     }
     if (VOID.has(name)) {

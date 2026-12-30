@@ -1,4 +1,5 @@
 "use client"
+import { keepValues } from "@sc/ui/form"
 import { Field } from "@sc/ui"
 import { useActionState } from "react"
 import { joinUpdates } from "@/app/updates/actions"
@@ -8,7 +9,7 @@ export function UpdatesForm({ siteKey, source }: { siteKey: string; source: stri
   const [state, action, busy] = useActionState(joinUpdates, {})
   if (state.ok) return <p className="note good" role="status">{state.message}</p>
   return (
-    <form action={action} className="stack-form">
+    <form action={action} onSubmit={keepValues(action)} className="stack-form">
       <input type="hidden" name="source" value={source} />
       <Field id="name" label="Full name" placeholder="Your full name" autoComplete="name" required maxLength={100} />
       <Field id="email" label="Email address" type="email" placeholder="you@example.com" autoComplete="email" required maxLength={254} />

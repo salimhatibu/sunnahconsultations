@@ -61,7 +61,7 @@ export function Player({ src, poster, title, description, duration, chapters, wh
             <span>{clock(time)}</span>
             <input type="range" min={0} max={Math.max(1, Math.floor(length))} value={Math.floor(time)} aria-label="Position" aria-valuetext={`${clock(time)} of ${clock(length)}`} disabled={!src} onChange={(e) => jump(Number(e.target.value))} />
             <span>{clock(length)}</span>
-            <button type="button" aria-label={`Speed, ${rate} times`} onClick={() => { const next = RATES[(RATES.indexOf(rate) + 1) % RATES.length]; setRate(next); if (video.current) video.current.playbackRate = next }}>{rate}x</button>
+            <button type="button" aria-label={`${rate}x speed`} onClick={() => { const next = RATES[(RATES.indexOf(rate) + 1) % RATES.length]; setRate(next); if (video.current) video.current.playbackRate = next }}>{rate}x</button>
             <button type="button" aria-label="Full screen" onClick={() => { const v = video.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null; if (document.fullscreenElement) void document.exitFullscreen(); else if (box.current?.requestFullscreen) void box.current.requestFullscreen().catch(() => {}); else v?.webkitEnterFullscreen?.() }}><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.600" aria-hidden="true"><path d="M1.500 5.500v-4h4M14.500 5.500v-4h-4M1.500 10.500v4h4M14.500 10.500v4h-4" /></svg></button>
           </div>
         </div>

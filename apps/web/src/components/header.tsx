@@ -18,7 +18,7 @@ export function Header({ count }: { count: number }) {
   return (
     <header className="top">
       <div className="top-in">
-        <Link href="/" className="logo" aria-label="Sunnah Consultations, home"><Logo /></Link>
+        <Link href="/" className="logo" aria-label="sunnahconsultations, home"><Logo /></Link>
         <nav className="top-links" aria-label="Main">{links}</nav>
         <div className="top-side">
           <Link href="/account" className="icon-link" aria-label="Your account and books">

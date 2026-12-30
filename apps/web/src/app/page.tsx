@@ -28,7 +28,7 @@ export default async function Home() {
       {classes.length ? (
         <section className="strip on-dark" aria-label="Next live classes">
           <div className="strip-in">
-            <div className="strip-a"><img src="/art/live.svg" alt="" width={28} height={28} /><span className="eyebrow">Live classes</span><i /><p>{classes.slice(0, 2).map((c) => c.title).join(" & ")}</p></div>
+            <div className="strip-a"><img src="/art/live.svg" alt="" width={28} height={28} /><span className="eyebrow">Live classes</span><i /><p>{(dated ? classes.slice(0, 1) : classes.slice(0, 2)).map((c) => c.title).join(" & ")}</p></div>
             <div className="strip-b"><img src="/art/calendar.svg" alt="" width={21} height={21} />{classWhen(classes[0])}</div>
             <Link href={dated ? `/classes/${classes[0].slug}` : "/classes#updates"} className="strip-c"><span>{dated ? "Register" : "Get email updates"}</span><img src="/art/arrow-light.svg" alt="" width={21} height={21} /></Link>
           </div>

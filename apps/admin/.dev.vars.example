@@ -1,0 +1,20 @@
+# Copy to .dev.vars for local work. Never commit .dev.vars.
+STRIPE_SECRET_KEY=sk_local_demo
+STRIPE_API_URL=http://localhost:4242
+RESEND_API_KEY=
+EMAIL_FROM=
+EMAIL_REPLY_TO=
+EMAIL_TEST_TO=
+CF_ACCOUNT_ID=
+STREAM_API_TOKEN=
+RTK_APP_ID=
+RTK_API_TOKEN=
+LULU_CLIENT_KEY=
+LULU_CLIENT_SECRET=
+# Signs the links Lulu uses to fetch print files. The same value goes in both apps.
+PRINT_LINK_SECRET=local-print-links
+# Local stand-ins, used only on localhost.
+CF_API_URL=
+LULU_API_URL=
+# The code in your Stream playback address: customer-<code>.cloudflarestream.com
+STREAM_CUSTOMER_CODE=

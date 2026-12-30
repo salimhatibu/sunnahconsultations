@@ -58,7 +58,7 @@ export function Stage({ room, speakers, self, banner, controls, empty }: { room:
       <div className="live-view">
         {sharer ? <Picture track={sharer.screenShareTracks?.video} label={sharer.self ? "Your shared screen" : `${sharer.name}’s shared screen`} fit /> : people.length ? <div className="tiles" data-n={Math.min(people.length, 4)}>{people.map((x) => <Tile key={x.peer.id} {...x} big />)}</div> : <p>{empty}</p>}
       </div>
-      {sharer && people.length ? <div className="strip">{people.map((x) => <Tile key={x.peer.id} {...x} />)}</div> : null}
+      {sharer && people.length ? <div className="live-strip">{people.map((x) => <Tile key={x.peer.id} {...x} />)}</div> : null}
       <div className="live-notices" role="status">{notices.map((n) => <p key={n}>{n}</p>)}</div>
       <div className="live-controls">{controls}</div>
     </div>

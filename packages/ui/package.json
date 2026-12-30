@@ -8,7 +8,8 @@
     "./dialog": "./src/dialog.tsx",
     "./styles.css": "./src/styles.css",
     "./live": "./src/live/index.tsx",
-    "./live.css": "./src/live/live.css"
+    "./live.css": "./src/live/live.css",
+    "./form": "./src/form.tsx"
   },
   "dependencies": {
     "@fontsource-variable/lora": "^5.2.0",
@@ -16,9 +17,11 @@
     "@cloudflare/realtimekit": "^2.0.4"
   },
   "peerDependencies": {
-    "react": "19.2.6"
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
   },
   "devDependencies": {
-    "@types/react": "19.2.14"
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3"
   }
 }

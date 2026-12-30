@@ -6,7 +6,7 @@ export function Footer({ email, instagram, telegram }: { email: string; instagra
   return (
     <footer className="foot on-dark">
       <div className="foot-in">
-        <Link href="/" className="logo" style={{ color: "var(--cream)" }} aria-label="Sunnah Consultations, home"><Logo light /></Link>
+        <Link href="/" className="logo" style={{ color: "var(--cream)" }} aria-label="sunnahconsultations, home"><Logo light /></Link>
         <div className="foot-contact">
           <a href={`mailto:${email}`}>{email}</a>
           <span className="social">
@@ -17,7 +17,7 @@ export function Footer({ email, instagram, telegram }: { email: string; instagra
         </div>
         <div className="foot-legal">
           <span><Link href="/privacy">Privacy policy</Link><Link href="/terms">Terms of use</Link></span>
-          <small>© 2027 Sunnah Consultations</small>
+          <small>© {new Date().getFullYear()} Sunnah Consultations</small>
         </div>
       </div>
     </footer>
