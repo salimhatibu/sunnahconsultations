@@ -18,3 +18,8 @@ RTK_API_TOKEN=
 LULU_CLIENT_KEY=
 LULU_CLIENT_SECRET=
 LULU_WEBHOOK_SECRET=
+# Signs the links Lulu uses to fetch print files. The same value goes in both apps.
+PRINT_LINK_SECRET=local-print-links
+# Local stand-ins, used only on localhost.
+CF_API_URL=
+LULU_API_URL=

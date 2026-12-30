@@ -29,7 +29,8 @@ export default async function Done({ searchParams }: { searchParams: Promise<{ p
           <h1>{digital.length ? (digital.length > 1 ? "Your books are ready." : "Your book is ready.") : "Thank you for your order."}</h1>
           {digital.length ? <p>Thank you for your purchase. You can read your {digital.length > 1 ? "books" : "book"} only on this platform. Downloads aren’t available.</p> : null}
           {order.fulfilment !== "none" ? <p>We’ll email you when your printed copy is on its way.</p> : null}
-          <p className="meta">Order #{order.number}  •  {gbp(order.total)}{digital.length === 1 && book?.pages ? `  •  Online access only, ${book.pages} pages` : ""}</p>
+          <dl className="sum">{items.map((i) => <div key={i.book_id + i.format}><dt>{i.title}{i.format === "print" ? ` (printed × ${i.quantity})` : ""}</dt><dd>{gbp(i.unit_price * i.quantity)}</dd></div>)}{order.shipping ? <div><dt>Delivery</dt><dd>{gbp(order.shipping)}</dd></div> : null}</dl>
+          <p className="meta">Order #{order.number}{digital.length === 1 && book?.pages ? `  •  Online access only, ${book.pages} pages` : ""}</p>
           {readable ? <Link href={`/read/${readable.slug}`} className="btn">{"Read book   →"}</Link> : <Link href={digital.length ? "/account" : "/account/orders"} className="btn">{digital.length ? "Go to your books   →" : "View your order   →"}</Link>}
           <Link href="/books" className="link">Continue browsing the bookshop</Link>
         </div>

@@ -80,3 +80,11 @@ export async function settlePayment(paymentId: string) {
     return { state: "waiting" as const, payment }
   }
 }
+
+export const isToken = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
+/** For small JSON endpoints that change something: same site only, and a body of the right shape. */
+export async function readJson<T>(request: Request): Promise<Partial<T> | null> {
+  const from = request.headers.get("sec-fetch-site")
+  if (from && from !== "same-origin") return null
+  return (await request.json().catch(() => null)) as Partial<T> | null
+}

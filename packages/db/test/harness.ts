@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -15,7 +15,8 @@ after(async () => {
   await proxy.dispose()
   rmSync(dir, { recursive: true, force: true })
 })
-const schema = readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8").replace(/^\s*--.*$/gm, "").split(";").map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean)
+const migrations = new URL("../migrations/", import.meta.url)
+const schema = readdirSync(migrations).sort().map((f) => readFileSync(new URL(f, migrations), "utf8")).join("\n").replace(/^\s*--.*$/gm, "").split(";").map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean)
 let next = 0
 export async function freshDb(): Promise<D1> {
   const db = proxy.env[names[next++]] as D1

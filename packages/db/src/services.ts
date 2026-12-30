@@ -1,5 +1,8 @@
 import type { EmailConfig } from "./email.ts"
 import type { Site } from "./payments.ts"
+import { luluClient, type Lulu } from "./lulu.ts"
+import { realtimeClient, type Realtime } from "./realtime.ts"
+import { streamClient, type Stream } from "./stream.ts"
 import { stripeClient, type Stripe } from "./stripe.ts"
 
 type Vars = Record<string, string | undefined>
@@ -14,3 +17,16 @@ export const emailFrom = (env: Vars): EmailConfig => ({
 export const isLocal = (env: Vars) => /^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(siteFrom(env).url)
 /** Search engines stay out until the site has its own domain. */
 export const isIndexable = (env: Vars) => /^https:/.test(siteFrom(env).url) && !/\.workers\.dev$/.test(new URL(siteFrom(env).url).hostname)
+
+const local = (env: Vars, value: string | undefined) => (isLocal(env) ? value : undefined)
+export const realtimeFrom = (env: Vars): Realtime | null =>
+  env.CF_ACCOUNT_ID && env.RTK_APP_ID && env.RTK_API_TOKEN
+    ? realtimeClient({
+        accountId: env.CF_ACCOUNT_ID, appId: env.RTK_APP_ID, token: env.RTK_API_TOKEN, base: local(env, env.CF_API_URL),
+        presets: { "class-host": env.RTK_HOST_PRESET || "webinar_presenter", "class-viewer": env.RTK_VIEWER_PRESET || "webinar_viewer", "call-host": env.RTK_CALL_HOST_PRESET || "group_call_host", "call-guest": env.RTK_CALL_GUEST_PRESET || "group_call_participant" },
+      })
+    : null
+export const streamFrom = (env: Vars): Stream | null => (env.CF_ACCOUNT_ID && env.STREAM_API_TOKEN ? streamClient({ accountId: env.CF_ACCOUNT_ID, token: env.STREAM_API_TOKEN, base: local(env, env.CF_API_URL) }) : null)
+export const luluFrom = (env: Vars): Lulu | null => (env.LULU_CLIENT_KEY && env.LULU_CLIENT_SECRET ? luluClient({ key: env.LULU_CLIENT_KEY, secret: env.LULU_CLIENT_SECRET, live: env.LULU_ENVIRONMENT === "production", base: local(env, env.LULU_API_URL) }) : null)
+/** The sites a private video may play on. */
+export const videoOrigins = (env: Vars) => [new URL(siteFrom(env).url).host, new URL(siteFrom(env).adminUrl).host]

@@ -14,10 +14,10 @@ export default async function Counselling() {
     <Page back={["/", "Back to home"]}>
       <div className="cols">
         <div className="col">
-          <div className="wide-art tall"><Art src="art:garden-arch" sizes="(max-width: 860px) 100vw, 584px" /></div>
           <p className="tag">Private counselling</p>
           <h1>Book a counselling session</h1>
           <p>Meet one-to-one or as a couple for a private video call. Choose a time that works for you, and we’ll email you a link to join.</p>
+          <div className="wide-art tall"><Art src="art:garden-arch" sizes="(max-width: 860px) 100vw, 584px" /></div>
           <h2 className="t29">Your first session</h2>
           <p>You’ll have space to share what brought you here, talk through your concerns and agree on a practical next step.</p>
           <p className="meta soft">Sessions last {s.sessionMinutes} minutes. Calls are private and never recorded.</p>
