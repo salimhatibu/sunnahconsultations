@@ -30,6 +30,8 @@
     "ALLOW_INDEXING": "false",
     "CF_ACCOUNT_ID": "94e09a58e9e025aa99f33049b3bd184a",
     "EMAIL_LIVE": "false",
+    "EMAIL_FROM": "Sunnah Consultations <info@sunnahconsultations.co.uk>",
+    "EMAIL_REPLY_TO": "sunnahconsultations@outlook.com",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAHJ7t2O81H-R4dBh",
     "STRIPE_PUBLISHABLE_KEY": "",
     "LULU_ENVIRONMENT": "sandbox"
