@@ -7,9 +7,9 @@ import { contentPolicy, SECURITY_HEADERS } from "./src/lib/csp"
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
-    // Once the site has its own domain, old workers.dev and www links move to it.
+    // Everyone ends up on the site's one secure address: http, old workers.dev and www links move to it.
     const home = new URL(env.PUBLIC_URL)
-    if ((request.method === "GET" || request.method === "HEAD") && home.protocol === "https:" && url.hostname !== home.hostname && (url.hostname.endsWith(".workers.dev") || url.hostname === `www.${home.hostname}`)) {
+    if ((request.method === "GET" || request.method === "HEAD") && home.protocol === "https:" && (url.protocol === "http:" || (url.hostname !== home.hostname && (url.hostname.endsWith(".workers.dev") || url.hostname === `www.${home.hostname}`)))) {
       return Response.redirect(new URL(url.pathname + url.search, home).toString(), 301)
     }
     // Next.js reads the nonce from the request's policy and puts it on its own scripts.
