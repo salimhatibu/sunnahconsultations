@@ -12,7 +12,6 @@ EMAIL_REPLY_TO=
 # While EMAIL_LIVE is false, only this address receives mail.
 EMAIL_TEST_TO=
 CF_ACCOUNT_ID=
-STREAM_API_TOKEN=
 RTK_APP_ID=
 RTK_API_TOKEN=
 LULU_CLIENT_KEY=

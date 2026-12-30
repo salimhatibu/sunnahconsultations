@@ -30,6 +30,10 @@
     {
       "name": "Live",
       "description": "Classes and private calls"
+    },
+    {
+      "name": "Recordings",
+      "description": "Class recordings kept in private storage"
     }
   ],
   "security": [],
@@ -717,6 +721,109 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/recordings/{slug}/video": {
+      "get": {
+        "operationId": "watchRecording",
+        "tags": [
+          "Recordings"
+        ],
+        "summary": "Send part of a class recording to the player",
+        "description": "Who may watch is checked on every request. Published public and unlisted recordings are open; attendee-only ones need a class ticket or a signed-in customer with a confirmed, registered email. An open-ended range is answered with at most 8 MiB, and the player asks for the rest.",
+        "security": [
+          {},
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "ticket",
+            "in": "query",
+            "required": false,
+            "description": "The join token from a class registration.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Whole file",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/webm": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Part of the file",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/webm": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not called by this site's player, or not allowed to watch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not published, or no video yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Range not satisfiable"
           }
         }
       }

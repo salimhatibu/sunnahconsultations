@@ -1,8 +1,8 @@
 "use server"
 import {
-  archive, campaignContent, cancelClass, clearPrintJob, closeBooking, completeBooking, confirmBooking, endClass, getBooking, getClass, getRecording, isLocked, joinCall, luluFrom, markQuestion, markShipped,
-  payRefundDue, quotePrint, queueEmail, realtimeFrom, refreshVideo, refundOrder, removeRegistration, run, saveBook, saveCampaign, saveClass, SaveError, saveRecording, saveSettings, sendToLulu, startClass, startClassRecording, stopClassRecording, streamFrom, unsubscribe,
-  one, type D1, type Format, type Subscriber,
+  archive, campaignContent, cancelClass, clearPrintJob, closeBooking, completeBooking, confirmBooking, endClass, getBooking, getClass, joinCall, luluFrom, markQuestion, markShipped,
+  payRefundDue, quotePrint, queueEmail, realtimeFrom, refundOrder, removeRegistration, run, saveBook, saveCampaign, saveClass, SaveError, saveRecording, saveSettings, sendToLulu, startClass, startClassRecording, stopClassRecording, unsubscribe,
+  one, type Format, type Subscriber,
 } from "@sc/db"
 import { cleanEmail, cleanLines, cleanText, gbp, isCountry, newId, parseDuration, parseGbp, renderEmail, safeHref, zonedToUtc } from "@sc/shared"
 import type { FormState } from "@sc/ui/form"
@@ -145,25 +145,18 @@ export const recordingAction: Act = async (_, f) => {
   let id = field(f, "id")
   const isNew = !id, mode = field(f, "mode")
   const r = await act(`recording: ${mode}`, text(f, "title"), async (d) => {
-    if (mode === "archive" || mode === "restore") { await archive(d, "recording", id, mode === "archive"); await lock(d, id); return mode === "archive" ? "Archived." : "Moved to drafts." }
-    if (mode === "refresh") { const s = streamFrom(process.env) ?? fail("Cloudflare Stream isn’t set up yet."), rec = await getRecording(d, id); if (rec) await refreshVideo(d, s, rec); return "Checked with Cloudflare Stream." }
+    if (mode === "archive" || mode === "restore") { await archive(d, "recording", id, mode === "archive"); return mode === "archive" ? "Archived." : "Moved to drafts." }
     const chapters = cleanLines(f.get("chapters"), 6000).split("\n").map((l) => l.trim()).filter(Boolean).map((line) => {
       const m = /^(\S+)\s+(.+)$/.exec(line), at = m ? parseDuration(m[1]) : null
       return at === null || !m ? fail(`Please write each chapter like “04:20 Recognising hurt”. This line isn’t clear: “${line.slice(0, 60)}”`) : { start_s: at, title: m[2].slice(0, 120) }
     })
     const v = field(f, "visibility")
     id = await saveRecording(d, id || null, { title: text(f, "title", 120), description: cleanLines(f.get("description"), 4000), category: text(f, "category", 60), thumb_key: key(f, "thumb", "uploads/"), visibility: v === "unlisted" || v === "attendees" ? v : "public", class_id: field(f, "class") || null, in_library: on(f, "library"), chapters }, mode === "publish")
-    await lock(d, id)
     return mode === "publish" ? "Published." : "Draft saved."
   })
   revalidatePath("/recordings", "layout")
   if (r.ok && isNew) redirect(`/recordings/${id}?saved=1`)
   return r
-}
-/** Drafts and attendee-only videos need a signed link at Cloudflare too, not only on our page. */
-async function lock(d: D1, id: string) {
-  const r = await getRecording(d, id), stream = streamFrom(process.env)
-  if (r?.stream_uid && stream) await stream.setPrivate(r.stream_uid, isLocked(r))
 }
 
 /* ---- books ---- */

@@ -1,12 +1,37 @@
 "use client"
 import { useRouter } from "next/navigation"
 import { useEffect, useId, useRef, useState } from "react"
-import type { Upload as Tus } from "tus-js-client"
 
-const STATE: Record<string, string> = { uploading: "The last upload didn’t finish, or is still arriving.", processing: "Cloudflare is preparing the video. This can take a few minutes.", ready: "The video is ready.", error: "Cloudflare couldn’t read this video. Please upload it again." }
-/** Sends a video straight to Cloudflare Stream in parts. A dropped connection picks up where it left off. */
+const STATE: Record<string, string> = { uploading: "The class recording is being saved here. This can take a few minutes.", processing: "The class recording is being prepared. This can take a few minutes.", ready: "The video is ready.", error: "The class recording couldn’t be saved. Please upload a copy." }
+const PART = 10 * 1024 * 1024
+const WAITS = [1000, 3000, 8000, 20_000, 40_000]
+const STOPPED = "The upload stopped. Please check your connection and try again."
+
+/** How long the video is, and proof that a browser can play it. */
+const lengthOf = (file: File) => new Promise<number>((resolve, reject) => {
+  const v = document.createElement("video"), url = URL.createObjectURL(file)
+  const end = (f: () => void) => { v.onloadedmetadata = v.onerror = null; v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); f() }
+  v.preload = "metadata"
+  v.onloadedmetadata = () => { const seconds = v.duration, picture = v.videoWidth; end(() => (picture ? resolve(seconds) : reject(new Error("This file has no picture that a browser can show. Please export it as MP4 (H.264).")))) }
+  v.onerror = () => end(() => reject(new Error("Browsers can’t play this video. Please export it as MP4 (H.264) and try again.")))
+  v.src = url
+})
+/** One request, tried again after a dropped connection. A refusal is final. */
+async function ask(url: string, init: RequestInit, signal: AbortSignal): Promise<{ key?: string; uploadId?: string; etag?: string }> {
+  for (let n = 0; ; n++) {
+    const res = await fetch(url, { ...init, signal, redirect: "error" }).catch(() => null)
+    if (res?.ok) return res.json()
+    if (signal.aborted) throw new Error("Upload stopped.")
+    if (res && res.status < 500 && res.status !== 429) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Please sign in again, then upload the video.")
+    if (n >= WAITS.length) throw new Error(STOPPED)
+    await new Promise((r) => setTimeout(r, WAITS[n]))
+  }
+}
+const json = (method: string, body: unknown): RequestInit => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+
+/** Sends a class video to private storage in parts. A dropped connection picks up at the part that was lost. */
 export function VideoUpload({ id, state, length }: { id: string; state: string; length: number | null }) {
-  const router = useRouter(), input = useId(), job = useRef<Tus | null>(null)
+  const router = useRouter(), input = useId(), job = useRef<AbortController | null>(null)
   const [done, setDone] = useState<number | null>(null)
   const [error, setError] = useState("")
   useEffect(() => {
@@ -15,32 +40,46 @@ export function VideoUpload({ id, state, length }: { id: string; state: string; 
     window.addEventListener("beforeunload", warn)
     return () => window.removeEventListener("beforeunload", warn)
   }, [done])
-  useEffect(() => () => { void job.current?.abort() }, [])
+  useEffect(() => () => job.current?.abort(), [])
   async function send(file?: File) {
     if (!file || done !== null) return
     if (file.size > 5 * 1024 ** 3) return setError("That file is too large. The limit is 5 GB.")
     if (state === "ready" && !window.confirm("Replace the current video? It will come off the website until you publish again.")) return
     setError(""); setDone(0)
+    const stop = (job.current = new AbortController())
+    let at = ""
     try {
-      const res = await fetch("/api/video", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, size: file.size, name: file.name }) })
-      const json = (await res.json()) as { uploadUrl?: string; error?: string }
-      if (!json.uploadUrl) throw new Error(json.error)
-      const { Upload } = await import("tus-js-client")
-      await new Promise<void>((resolve, reject) => {
-        // Parts must be a multiple of 256 KiB and at least 5 MiB.
-        job.current = new Upload(file, { uploadUrl: json.uploadUrl, chunkSize: 50 * 1024 * 1024, retryDelays: [0, 2000, 5000, 10_000, 20_000, 40_000], onProgress: (sent, total) => setDone(Math.floor((sent / total) * 100)), onSuccess: () => resolve(), onError: () => reject(new Error("The upload stopped. Please check your connection and try again.")) })
-        job.current.start()
-      })
+      const start = [...new Uint8Array(await file.slice(0, 16).arrayBuffer())]
+      const { key, uploadId } = await ask("/api/video", json("POST", { id, size: file.size, start }), stop.signal)
+      at = `/api/video?${new URLSearchParams({ id, key: String(key), upload: String(uploadId) })}`
+      const seconds = await lengthOf(file)
+      const count = Math.ceil(file.size / PART), parts: { partNumber: number; etag: string }[] = []
+      let next = 1
+      const worker = async () => {
+        while (next <= count) {
+          const n = next++
+          const { etag } = await ask(`${at}&part=${n}`, { method: "PUT", body: file.slice((n - 1) * PART, n * PART) }, stop.signal)
+          parts.push({ partNumber: n, etag: String(etag) })
+          setDone(Math.floor((parts.length / count) * 100))
+        }
+      }
+      await Promise.all([worker(), worker(), worker()])
+      await ask(at, json("PATCH", { parts: parts.sort((a, b) => a.partNumber - b.partNumber), seconds }), stop.signal)
       router.refresh()
-    } catch (e) { setError((e as Error).message || "The upload didn’t start. Please try again.") }
+    } catch (e) {
+      stop.abort()
+      if (at) void fetch(at, { method: "DELETE", keepalive: true }).catch(() => {})
+      setError((e as Error).message || STOPPED)
+    }
     setDone(null)
   }
+  const waiting = state === "uploading" || state === "processing"
   return (
     <div className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void send(e.dataTransfer.files[0]) }}>
       <strong>Class video</strong>
-      <span className="hint" role="status">{done !== null ? `Uploading… ${done}%. Keep this page open.` : STATE[state] ? `${STATE[state]}${state === "ready" && length ? ` ${Math.round(length / 60)} minutes.` : ""}` : "MP4 or MOV  •  Up to 5 GB"}</span>
-      {done !== null ? <progress max={100} value={done} aria-label="Upload progress" /> : <><label htmlFor={input} className="link plain">{state === "none" ? "Upload video" : "Replace video"}</label><input id={input} type="file" className="sr" accept="video/mp4,video/quicktime,.mp4,.mov" onChange={(e) => { void send(e.target.files?.[0]); e.target.value = "" }} /></>}
-      {["uploading", "processing"].includes(state) && done === null ? <button className="link plain" name="mode" value="refresh">Check again</button> : null}
+      <span className="hint" role="status">{done !== null ? `Uploading… ${done}%. Keep this page open.` : STATE[state] ? `${STATE[state]}${state === "ready" && length ? ` ${Math.max(1, Math.round(length / 60))} min.` : ""}` : "MP4 or WebM  •  Up to 5 GB"}</span>
+      {done !== null ? <><progress max={100} value={done} aria-label="Upload progress" /><button type="button" className="link plain danger" onClick={() => job.current?.abort()}>Stop</button></> : <><label htmlFor={input} className="link plain">{state === "none" ? "Upload video" : "Replace video"}</label><input id={input} type="file" className="sr" accept="video/mp4,video/webm,.mp4,.webm" onChange={(e) => { void send(e.target.files?.[0]); e.target.value = "" }} /></>}
+      {waiting && done === null ? <button type="button" className="link plain" onClick={() => router.refresh()}>Check again</button> : null}
       {error ? <p className="note bad" role="alert">{error}</p> : null}
     </div>
   )

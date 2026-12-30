@@ -2,7 +2,7 @@
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
 import { default as handler } from "./.open-next/worker.js"
-import { emailFrom, importRecordings, luluFrom, realtimeFrom, refreshVideos, runJobs, siteFrom, streamFrom, stripeFrom, syncPrintJobs, videoOrigins, type D1 } from "@sc/db"
+import { emailFrom, importRecordings, luluFrom, realtimeFrom, runJobs, siteFrom, stripeFrom, syncPrintJobs, type Bucket, type D1 } from "@sc/db"
 import { adminEmail } from "./src/lib/access"
 import { adminPolicy, HEADERS } from "./src/lib/csp"
 
@@ -30,10 +30,9 @@ export default {
   },
   async scheduled(_event, env) {
     const vars = env as unknown as Vars, db: D1 = env.DB, site = siteFrom(vars)
-    const stream = streamFrom(vars), rt = realtimeFrom(vars), lulu = luluFrom(vars)
+    const rt = realtimeFrom(vars), lulu = luluFrom(vars)
     const extra = {
-      ...(stream && rt ? { imports: () => importRecordings(db, rt, stream, videoOrigins(vars)) } : {}),
-      ...(stream ? { videos: () => refreshVideos(db, stream) } : {}),
+      ...(rt ? { imports: () => importRecordings(db, rt, env.LIBRARY as unknown as Bucket) } : {}),
       ...(lulu ? { prints: () => syncPrintJobs(db, lulu, site) } : {}),
     }
     console.log(JSON.stringify({ message: "jobs", ...(await runJobs(db, { stripe: stripeFrom(vars), email: emailFrom(vars), site, extra })) }))

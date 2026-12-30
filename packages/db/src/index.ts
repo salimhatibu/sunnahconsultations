@@ -15,7 +15,7 @@ export * from "./jobs.ts"
 export * from "./services.ts"
 
 export * from "./realtime.ts"
-export * from "./stream.ts"
+export * from "./videos.ts"
 export * from "./recordings.ts"
 export * from "./live.ts"
 export * from "./lulu.ts"

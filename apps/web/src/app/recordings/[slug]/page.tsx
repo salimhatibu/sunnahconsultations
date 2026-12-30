@@ -1,4 +1,4 @@
-import { chaptersOf, isLocked, mayWatch, recordingBySlug, streamFrom } from "@sc/db"
+import { chaptersOf, mayWatch, recordingBySlug } from "@sc/db"
 import { mediaUrl } from "@sc/ui"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
@@ -18,13 +18,9 @@ export default async function Recording({ params, searchParams }: Props) {
   const { ticket } = await searchParams
   const me = r.visibility === "attendees" ? await getCustomer() : null
   const allowed = await mayWatch(d, r, { ticket: isToken(ticket) ? ticket : undefined, email: me?.emailVerifiedAt ? me.email : null })
-  const code = process.env.STREAM_CUSTOMER_CODE, stream = streamFrom(process.env)
-  let id = r.stream_uid
-  if (allowed && id && isLocked(r)) {
-    // Long enough to watch with pauses. A shared link stops working the same day.
-    try { id = stream ? await stream.token(id, 8 * 3600) : null } catch (error) { console.error(JSON.stringify({ message: "video token failed", id: r.id, error: String(error) })); id = null }
-  }
-  const src = allowed && id && code && r.stream_status === "ready" ? `https://customer-${code}.cloudflarestream.com/${id}/manifest/video.m3u8` : null
+  // The address changes with the file, so a browser never mixes an old copy with a new one.
+  const query = new URLSearchParams({ v: r.video_key?.slice(7, 15) ?? "", ...(r.visibility === "attendees" && isToken(ticket) ? { ticket } : {}) })
+  const src = allowed && r.video_key && r.video_status === "ready" ? `/api/recordings/${r.slug}/video?${query}` : null
   const why = !allowed ? "This recording is for people who registered for the class. Please open it from your class link, or sign in with the email address you registered with." : r.is_sample ? "This is a sample. The real video will play here." : "This video isn’t ready yet. Please check back soon."
   return <Page back={["/recordings", "Recordings"]}><Player src={src} poster={mediaUrl(r.thumb_key ?? r.art)} title={r.title} description={r.description} duration={r.duration_s ?? 0} chapters={await chaptersOf(d, r.id)} why={why} /></Page>
 }

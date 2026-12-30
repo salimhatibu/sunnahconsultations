@@ -15,7 +15,7 @@ export default {
     // Next.js reads the nonce from the request's policy and puts it on its own scripts.
     const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))))
     // The payment stand-in is reachable only while the site itself runs on localhost.
-    const policy = contentPolicy(nonce, env.STREAM_CUSTOMER_CODE, /^http:\/\/localhost(:|$)/.test(String(env.PUBLIC_URL)) ? "http://localhost:4242" : "")
+    const policy = contentPolicy(nonce, /^http:\/\/localhost(:|$)/.test(String(env.PUBLIC_URL)) ? "http://localhost:4242" : "")
     const headers = new Headers(request.headers)
     headers.set("content-security-policy", policy)
     const response: Response = await handler.fetch(new Request(request, { headers }), env, ctx)

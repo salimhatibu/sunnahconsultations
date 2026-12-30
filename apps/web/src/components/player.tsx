@@ -1,7 +1,6 @@
 "use client"
 /* eslint-disable @next/next/no-img-element */
-import type Hls from "hls.js"
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 
 const RATES = [1, 1.25, 1.5, 2, 0.75]
 const clock = (s: number) => {
@@ -11,50 +10,39 @@ const clock = (s: number) => {
 type Props = { src: string | null; poster: string | null; title: string; description: string; duration: number; chapters: { start_s: number; title: string }[]; why: string }
 
 export function Player({ src, poster, title, description, duration, chapters, why }: Props) {
-  const video = useRef<HTMLVideoElement>(null), box = useRef<HTMLDivElement>(null), ready = useRef<Promise<void> | null>(null), hls = useRef<Hls | null>(null)
+  const video = useRef<HTMLVideoElement>(null), box = useRef<HTMLDivElement>(null)
   const [playing, setPlaying] = useState(false)
   const [started, setStarted] = useState(false)
   const [time, setTime] = useState(0)
   const [length, setLength] = useState(duration)
   const [rate, setRate] = useState(1)
   const [error, setError] = useState("")
-  useEffect(() => () => hls.current?.destroy(), [])
 
   /** Nothing is loaded until someone presses play. */
-  const load = () => (ready.current ??= (async () => {
-    const v = video.current
-    if (!v || !src) return
-    if (v.canPlayType("application/vnd.apple.mpegurl")) { v.src = src; return }
-    const { default: Lib } = await import("hls.js")
-    if (!Lib.isSupported()) throw new Error("unsupported")
-    const h = new Lib({ capLevelToPlayerSize: true })
-    hls.current = h
-    h.on(Lib.Events.ERROR, (_, data) => { if (data.fatal) setError("This video couldn’t be played. Please reload the page.") })
-    await new Promise<void>((resolve) => { h.on(Lib.Events.MANIFEST_PARSED, () => resolve()); h.loadSource(src); h.attachMedia(v) })
-  })())
+  const load = () => { const v = video.current; if (v && src && !v.src) v.src = src }
   async function toggle() {
     if (!src) return setError(why)
     const v = video.current
     if (!v) return
     try {
-      setStarted(true); await load()
+      setStarted(true); load()
       if (v.paused) await v.play()
       else v.pause()
-    } catch (e) { if ((e as DOMException).name !== "AbortError") { ready.current = null; setError("This video couldn’t be played. Please reload the page.") } }
+    } catch (e) { if ((e as DOMException).name !== "AbortError") { setError("This video couldn’t be played. Please reload the page.") } }
   }
   async function jump(to: number) {
     if (!src) return setError(why)
     const v = video.current
     if (!v) return
     setStarted(true)
-    try { await load(); v.currentTime = to; setTime(to); await v.play() } catch { /* the browser may refuse to start by itself */ }
+    try { load(); if (!v.readyState) await new Promise((ok, no) => { v.addEventListener("loadedmetadata", ok, { once: true }); v.addEventListener("error", no, { once: true }); v.load() }); v.currentTime = to; setTime(to); await v.play() } catch { /* the browser may refuse to start by itself */ }
   }
   const current = chapters.findLast((c) => c.start_s <= time)
   return (
     <div className="cols cols-watch">
       <div className="col stretch">
         <div className="player on-dark" ref={box}>
-          <video ref={video} playsInline preload="none" poster={poster ?? undefined} aria-label={title} onClick={toggle} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} onDurationChange={(e) => { if (Number.isFinite(e.currentTarget.duration)) setLength(e.currentTarget.duration) }} />
+          <video ref={video} playsInline preload="none" onError={() => setError("This video couldn’t be played. Please reload the page.")} poster={poster ?? undefined} aria-label={title} onClick={toggle} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} onDurationChange={(e) => { if (Number.isFinite(e.currentTarget.duration)) setLength(e.currentTarget.duration) }} />
           {started && src ? null : <button type="button" className="play-big" onClick={toggle} aria-label={`Play ${title}`}><span className="play"><img src="/art/play.svg" alt="" width={34} height={36} /></span></button>}
           <div className="player-bar">
             <button type="button" onClick={toggle} aria-label={playing ? "Pause" : "Play"}><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">{playing ? <path d="M3 2h4v12H3zM9 2h4v12H9z" /> : <path d="M3 1.500v13l11-6.500z" />}</svg></button>

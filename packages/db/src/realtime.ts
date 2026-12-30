@@ -1,6 +1,6 @@
 // Server-side calls to RealtimeKit. The browser only ever gets a token for one person in one room.
 export type RoomRole = "class-host" | "class-viewer" | "call-host" | "call-guest"
-export type CloudRecording = { id: string; status: string; download_url: string | null }
+export type CloudRecording = { id: string; status: string; download_url: string | null; recording_duration?: number }
 export type Realtime = {
   createMeeting(title: string): Promise<string>
   addParticipant(meetingId: string, person: { name: string; role: RoomRole; id: string }): Promise<string>

@@ -1,4 +1,4 @@
-import { getSettings, listAudit, listZones, luluFrom, realtimeFrom, streamFrom, type Zone } from "@sc/db"
+import { getSettings, listAudit, listZones, luluFrom, realtimeFrom, type Zone } from "@sc/db"
 import { clock, shortDate } from "@sc/shared"
 import { Field } from "@sc/ui"
 import { ActionForm } from "@sc/ui/form"
@@ -14,7 +14,7 @@ function ZoneForm({ z }: { z?: Zone }) {
 }
 export default async function Settings() {
   const d = await db(), [s, zones, log] = await Promise.all([getSettings(d), listZones(d), listAudit(d)])
-  const services: [string, boolean][] = [["Stripe payments", Boolean(stripe())], ["Live video (RealtimeKit)", Boolean(realtimeFrom(process.env))], ["Recordings (Cloudflare Stream)", Boolean(streamFrom(process.env) && process.env.STREAM_CUSTOMER_CODE)], ["Lulu printing", Boolean(luluFrom(process.env) && process.env.PRINT_LINK_SECRET)], ["Email to customers", emailLive() && Boolean(process.env.RESEND_API_KEY)]]
+  const services: [string, boolean][] = [["Stripe payments", Boolean(stripe())], ["Live video (RealtimeKit)", Boolean(realtimeFrom(process.env))], ["Lulu printing", Boolean(luluFrom(process.env) && process.env.PRINT_LINK_SECRET)], ["Email to customers", emailLive() && Boolean(process.env.RESEND_API_KEY)]]
   return (
     <>
       <Head title="Settings" sub="Sessions, contact details, delivery and connections." />

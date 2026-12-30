@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { askQuestion, checkPrintLink, clearPrintJob, endClass, importRecordings, joinClass, LuluRefusal, mayWatch, one, printLink, recordingBySlug, run, sendToLulu, startClass, startClassRecording, stopClassRecording, syncPrintJob, type D1, type Lulu, type LuluJob, type Realtime, type Recording, type Stream } from "../src/index.ts"
+import { askQuestion, checkPrintLink, clearPrintJob, endClass, importRecordings, joinClass, LuluRefusal, mayWatch, one, printLink, recordingBySlug, run, sendToLulu, startClass, startClassRecording, stopClassRecording, syncPrintJob, type D1, type Lulu, type LuluJob, type Realtime, type Recording, type Bucket } from "../src/index.ts"
 import { freshDb, site } from "./harness.ts"
 
 const at = "2027-01-01T00:00:00.000Z"
@@ -43,11 +43,14 @@ test("a cloud recording becomes one draft that only attendees can watch", async 
   await startClass(db, rt, "c1", "Teacher")
   await startClassRecording(db, rt, "c1")
   await stopClassRecording(db, rt, "c1")
+  const mp4 = new Uint8Array([0, 0, 0, 24, ...new TextEncoder().encode("ftypisom"), 0, 0, 0, 0]), files = new Map<string, Uint8Array>()
   let copies = 0
-  const stream = { copy: async () => `v${++copies}` } as unknown as Stream
-  await Promise.all([importRecordings(db, rt, stream, []), importRecordings(db, rt, stream, [])])
-  await importRecordings(db, rt, stream, [])
-  assert.equal(copies, 1)
+  const bucket = { put: async (k: string, b: ReadableStream) => { copies++; files.set(k, new Uint8Array(await new Response(b).arrayBuffer())) }, get: async (k: string) => new Response(files.get(k)), delete: async (k: string) => void files.delete(k) } as unknown as Bucket
+  const broken = (async () => new Response("gone", { status: 500 })) as typeof fetch, good = (async () => new Response(mp4)) as typeof fetch
+  await assert.rejects(importRecordings(db, rt, bucket, broken))
+  await Promise.all([importRecordings(db, rt, bucket, good), importRecordings(db, rt, bucket, good)])
+  await importRecordings(db, rt, bucket, good)
+  assert.deepEqual([copies, files.size], [1, 1])
   const r = (await one<Recording>(db, `SELECT * FROM recording`)) as Recording
   assert.equal(r.status, "draft")
   assert.equal(await recordingBySlug(db, r.slug), null)

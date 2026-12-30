@@ -127,7 +127,7 @@ export async function saveRecording(db: D1, id: string | null, r: RecordingInput
   if (!r.title) throw new SaveError("Please enter a title.")
   if (publish) {
     const now = id ? await getRecording(db, id) : null
-    if (!now?.stream_uid) throw new SaveError("Upload the video before publishing.")
+    if (!now?.video_key) throw new SaveError("Upload the video before publishing.")
     if (r.visibility === "attendees" && !r.class_id) throw new SaveError("Choose which class’s attendees can watch.")
   }
   const { chapters, in_library, ...rest } = r

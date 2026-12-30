@@ -37,13 +37,14 @@ Search engines are told to stay away until `ALLOW_INDEXING` is `"true"` in `apps
 |---|---|---|
 | Turnstile | A widget for the public address | `TURNSTILE_SITE_KEY` (web, public), `TURNSTILE_SECRET` (web, secret) |
 | Stripe | Test keys first | `STRIPE_PUBLISHABLE_KEY` (web, public), `STRIPE_SECRET_KEY` (both, secret) |
-| Stream | A subscription and an API token with *Stream: Edit* | `CF_ACCOUNT_ID` and `STREAM_API_TOKEN` (both, secret), `STREAM_CUSTOMER_CODE` (both: public in web, secret or public in admin) |
-| RealtimeKit | An app and an API token with *Realtime: Admin* | `RTK_APP_ID`, `RTK_API_TOKEN` (both, secret) |
+| RealtimeKit | An app and an API token with *Realtime: Admin* | `RTK_APP_ID`, `RTK_API_TOKEN` (both, secret). `CF_ACCOUNT_ID` is already set in both `wrangler.jsonc` files |
 | Resend | An account and API key | `RESEND_API_KEY`, `EMAIL_TEST_TO` (both, secret) |
 | Lulu | Sandbox keys first | `LULU_CLIENT_KEY`, `LULU_CLIENT_SECRET` (both, secret) |
 | Print links | Any long random text, such as `openssl rand -hex 32` | `PRINT_LINK_SECRET` (the **same** value in both, secret) |
 
 RealtimeKit's webinar and group-call presets are used by default. To use your own, set `RTK_HOST_PRESET`, `RTK_VIEWER_PRESET`, `RTK_CALL_HOST_PRESET` and `RTK_CALL_GUEST_PRESET`.
+
+Recordings need no keys. Videos are MP4 or WebM files, up to 5 GB, in the private `LIBRARY` bucket. The site checks who may watch on every request. One quality is stored, so export at 720p or 1080p for people on slower connections.
 
 Any part left without keys says it isn't set up yet, and the rest works.
 

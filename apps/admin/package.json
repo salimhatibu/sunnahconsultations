@@ -12,15 +12,14 @@
     "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
+    "@opennextjs/cloudflare": "1.20.17",
     "@sc/db": "workspace:^",
     "@sc/shared": "workspace:^",
     "@sc/ui": "workspace:^",
-    "@opennextjs/cloudflare": "1.20.17",
+    "jose": "^6.2.15",
     "next": "16.4.6",
     "react": "19.2.6",
-    "react-dom": "19.2.6",
-    "jose": "^6.2.15",
-    "tus-js-client": "^4.3.0"
+    "react-dom": "19.2.6"
   },
   "devDependencies": {
     "@types/react": "19.2.14",
