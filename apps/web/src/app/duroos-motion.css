@@ -1,0 +1,65 @@
+/* Arruhayn's animations: the stroke that stretches, rules drawn by the scroll, fading in on the way
+   down, and ink carrying one Duroos page into the next. */
+@property --k { syntax: "<number>"; inherits: true; initial-value: 0; }
+:root { --ease-pen: cubic-bezier(0.3, 0, 0.1, 1); --stroke: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 12' preserveAspectRatio='none'%3E%3Cpath d='M0 1 6 1C180 3 340 5 520 5.4 720 5.8 880 4.6 1000 5.2 880 7.6 700 9.6 500 9.6 320 9.6 150 8.6 4 8.4Z'/%3E%3C/svg%3E"); }
+
+/* The word on the stage is lengthened at its joint, as a calligrapher would, without stretching a letter. */
+.stage-word { container-type: inline-size; justify-self: stretch; text-align: center; overflow: visible; transition: --k 0.4s linear; animation: stretch 1.5s 0.1s var(--ease-pen) backwards; }
+.stage-joint { display: inline-block; position: relative; top: 0.016em; height: 0.119em; width: calc(0.2em + var(--k) * max(0px, min(3.6em, 100cqw - 2.9em))); margin-inline: -0.01em; }
+.stage-joint svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: currentColor; }
+.stage-joint path { animation: sag 1s linear calc(var(--k) * -8s) both paused; }
+@keyframes stretch { from { --k: 0; } }
+@keyframes sag { from { d: path("M0 -103C260 -103 300 -103 500 -103S740 -103 1000 -103V16C740 16 700 16 500 16S260 16 0 16Z"); } }
+
+.stage-status i { animation: pulse-ink 1.4s infinite; }
+@keyframes pulse-ink { 50% { opacity: 0.35; } }
+.round { transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, background-color 0.15s ease; }
+.round:hover { transform: translateY(-2px); box-shadow: 0 8px 16px -8px rgb(51 19 29 / 0.45); }
+.round:active { transform: scale(0.95); box-shadow: none; }
+
+.lesson-play { transition: box-shadow 0.35s ease, background-color 0.25s ease; }
+.lesson-list a:is(:hover, :focus-visible) .lesson-play { box-shadow: 0 0 0 6px rgb(105 30 50 / 0.16); background: var(--burgundy-deep); }
+.series-cover { transition: transform 0.25s ease, box-shadow 0.25s ease; }
+.series-card:hover .series-cover { transform: translateY(-4px); box-shadow: 0 14px 24px -14px rgb(51 19 29 / 0.45); }
+
+/* Section rules are drawn as they come into view, by the scroll itself where the browser can. */
+.duroos-section > h2 { position: relative; padding-bottom: 14px; }
+.duroos-section > h2::after { content: ""; position: absolute; inset-inline: 0; bottom: 0; height: 9px; background: var(--burgundy); transform-origin: left; -webkit-mask: var(--stroke) center / 100% 100% no-repeat; mask: var(--stroke) center / 100% 100% no-repeat; }
+@supports (animation-timeline: view()) {
+  .duroos-section > h2::after { animation: pull linear backwards; animation-timeline: view(); animation-range: entry 20% cover 32%; }
+}
+@keyframes pull { from { transform: scaleX(0); } }
+
+/* Fading in on the way down. */
+[data-hidden]:not([data-shown]) { opacity: 0; transform: translateY(28px); filter: blur(4px); }
+[data-hidden][data-shown] { transition: opacity 0.9s cubic-bezier(0.22, 0.61, 0.36, 1) var(--after, 0s), transform 0.9s cubic-bezier(0.22, 0.61, 0.36, 1) var(--after, 0s), filter 0.9s ease var(--after, 0s); }
+
+/* The Recordings menu, and the phone menu's lines one after another. */
+.drop-list { animation: drop-in 0.18s ease; }
+.menu > * { animation: drop-in 0.4s var(--ease-pen) backwards; }
+.menu > :nth-child(2) { animation-delay: 0.04s; } .menu > :nth-child(3) { animation-delay: 0.08s; } .menu > :nth-child(4) { animation-delay: 0.12s; }
+.menu > :nth-child(5) { animation-delay: 0.16s; } .menu > :nth-child(6) { animation-delay: 0.2s; }
+@keyframes drop-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* Ink between Duroos pages. */
+::view-transition { pointer-events: none; }
+::view-transition-group(.ink-page) { animation: none; background: linear-gradient(90deg, var(--burgundy), var(--rose) 45%, var(--peach)); }
+::view-transition-image-pair(.ink-page) { isolation: auto; }
+::view-transition-old(.ink-page), ::view-transition-new(.ink-page) { mix-blend-mode: normal; animation: none; background: var(--cream); }
+::view-transition-old(.ink-page) { z-index: 1; }
+html[data-ink="down"]::view-transition-new(.ink-page) { animation: ink-above 0.72s linear both; }
+html[data-ink="down"]::view-transition-old(.ink-page) { animation: ink-below 0.72s linear both; }
+html[data-ink="up"]::view-transition-new(.ink-page) { animation: ink-below 0.6s linear reverse both; }
+html[data-ink="up"]::view-transition-old(.ink-page) { animation: ink-above 0.6s linear reverse both; }
+html[data-ink="next"]::view-transition-new(.ink-page) { animation: ink-right 0.6s linear reverse both; }
+html[data-ink="next"]::view-transition-old(.ink-page) { animation: ink-left 0.6s linear reverse both; }
+html[data-ink="prev"]::view-transition-new(.ink-page) { animation: ink-left 0.6s linear both; }
+html[data-ink="prev"]::view-transition-old(.ink-page) { animation: ink-right 0.6s linear both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-word, .stage-status i, .drop-list, .menu > *, .duroos-section > h2::after { animation: none; }
+  .stage-word, .round, .series-cover, .lesson-play { transition: none; }
+  [data-hidden] { opacity: 1 !important; transform: none !important; filter: none !important; }
+  ::view-transition-group(*), ::view-transition-image-pair(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  ::view-transition-old(*) { display: none; }
+}

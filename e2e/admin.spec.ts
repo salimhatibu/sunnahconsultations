@@ -1,3 +1,4 @@
+import { signUp } from "./helpers.ts"
 import { expect, test, type Page } from "@playwright/test"
 import { readFileSync } from "node:fs"
 
@@ -135,7 +136,7 @@ test("a refund ends reading access, and orders export", async ({ page }) => {
   await page.getByRole("button", { name: /^Pay £9\.00/ }).click()
   await page.waitForURL("**/checkout/done**")
   await page.goto(`${WEB}/read/before-the-nikah`)
-  await expect(page.getByText("1 / 12")).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText("Page 1 of 12", { exact: true })).toBeVisible({ timeout: 20_000 })
   await page.goto(`${ADMIN}/orders?q=${encodeURIComponent(name)}`)
   await page.getByRole("link", { name: /^View: order/ }).click()
   await page.getByLabel(/Before the Nikah, read online/).check()
@@ -159,25 +160,30 @@ test("a recording needs its video, then plays on the site and can be taken down"
   await page.waitForURL(/\/recordings\/rec_/)
   await expect(page.getByLabel("Chapters")).toHaveValue("00:00 Start\n04:20 The middle")
   await page.getByRole("button", { name: "Publish recording" }).click()
-  await expect(page.getByText("Upload the video before publishing.")).toBeVisible()
+  await expect(page.getByText("Upload the recording before publishing.")).toBeVisible()
   const file = page.locator('input[type="file"][accept^="video"]'), video = readFileSync("e2e/files/class.mp4")
   await file.setInputFiles({ name: "notes.mp4", mimeType: "video/mp4", buffer: Buffer.from("this is not a video at all") })
-  await expect(page.getByText("This isn’t an MP4 or WebM video.")).toBeVisible()
+  await expect(page.getByText("This isn’t an MP4, WebM, MP3 or M4A file.")).toBeVisible()
   // Padded past two parts, with an empty box that players skip.
   const pad = Buffer.alloc(21 * 1024 * 1024)
   pad.writeUInt32BE(pad.length, 0); pad.write("free", 4)
   await file.setInputFiles({ name: "class.mp4", mimeType: "video/mp4", buffer: Buffer.concat([video, pad]) })
-  await expect(page.getByText("The video is ready.")).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText("The file is ready.")).toBeVisible({ timeout: 20_000 })
   await page.getByRole("button", { name: "Publish recording" }).click()
   await expect(page.getByText("Published.")).toBeVisible()
 
+  // Signed out, the recording asks for an account.
   await page.goto(`${WEB}/recordings`)
   await page.getByRole("link", { name: title }).first().click()
+  await expect(page.getByRole("link", { name: "Create a free account" })).toBeVisible()
+  await expect(page.locator("video")).toHaveCount(0)
+  await signUp(page, new URL(page.url()).pathname)
   await page.getByRole("button", { name: `Play ${title}` }).click()
   await expect.poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.5)
   const src = await page.locator("video").evaluate((v: HTMLVideoElement) => v.src)
-  expect((await request.get(src, { headers: { range: "bytes=0-" } })).status()).toBe(206)
-  expect((await request.get(src, { headers: { "sec-fetch-site": "cross-site" } })).status()).toBe(403)
+  expect((await page.request.get(src, { headers: { range: "bytes=0-" } })).status()).toBe(206)
+  expect((await request.get(src)).status()).toBe(401)
+  expect((await page.request.get(src, { headers: { "sec-fetch-site": "cross-site" } })).status()).toBe(403)
 
   // For attendees only: the same address stops working at once.
   await page.goto(`${ADMIN}/recordings`)
@@ -187,8 +193,38 @@ test("a recording needs its video, then plays on the site and can be taken down"
   await page.getByLabel("From class").selectOption({ index: 1 })
   await page.getByRole("button", { name: "Save changes" }).click()
   await expect(page.getByText("Published.")).toBeVisible()
-  expect((await request.get(src)).status()).toBe(403)
+  expect((await page.request.get(src)).status()).toBe(403)
   await page.getByRole("button", { name: "Archive this recording" }).click()
   await expect(page.getByText("Archived.")).toBeVisible()
-  expect((await request.get(src)).status()).toBe(404)
+  expect((await page.request.get(src)).status()).toBe(404)
+})
+
+test("a Duroos audio lesson is free, joins its series and plays in the listening room", async ({ page }) => {
+  test.setTimeout(90_000)
+  const title = `Test Lesson ${stamp()}`, series = `Test Series ${stamp()}`
+  await page.goto(`${ADMIN}/recordings/new`)
+  await page.getByLabel("Where it goes").selectOption("duroos")
+  await expect(page.getByLabel("Who can watch")).toBeHidden()
+  await page.getByLabel("Recording title").fill(title)
+  await page.getByLabel("Or start a new series").fill(series)
+  await page.getByRole("button", { name: "Save, then choose a file" }).click()
+  await page.waitForURL(/\/recordings\/rec_/)
+  await page.locator('input[type="file"][accept^="video"]').setInputFiles({ name: "lesson.mp3", mimeType: "audio/mpeg", buffer: readFileSync("e2e/files/lesson.mp3") })
+  await expect(page.getByText("The file is ready.")).toBeVisible({ timeout: 20_000 })
+  await page.getByRole("button", { name: "Publish recording" }).click()
+  await expect(page.getByText("Published.")).toBeVisible()
+
+  await signUp(page, "/duroos")
+  await page.getByRole("link", { name: series }).click()
+  await page.getByRole("link", { name: title }).click()
+  await expect(page.getByRole("region", { name: "The listening room" })).toBeVisible()
+  await expect.poll(() => page.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0.3)
+  await page.goto(`${WEB}/recordings`)
+  await expect(page.getByText(title)).toHaveCount(0)
+
+  // Taken down again, so later runs start clean.
+  await page.goto(`${ADMIN}/recordings`)
+  await page.locator("article", { hasText: title }).getByRole("link", { name: "Edit recording" }).click()
+  await page.getByRole("button", { name: "Archive this recording" }).click()
+  await expect(page.getByText("Archived.")).toBeVisible()
 })

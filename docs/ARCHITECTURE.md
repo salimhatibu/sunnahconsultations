@@ -8,7 +8,8 @@ A description of the system as it is, why it is shaped this way, and what to cha
 |---|---|
 | Counselling | Book a time, pay, have it confirmed or refunded, meet on a private video call that is never recorded |
 | Live classes | Free or paid places with a seat limit, a live room, reminders, optional recording |
-| Recordings | Upload or record a class, and control who may watch |
+| Recordings | Upload or record a class, and control who may watch. An account is needed to watch or listen |
+| Duroos | Free video and audio lessons, on their own or in series. Listening progress stays in the listener's browser |
 | Bookshop | Read online or receive a printed copy, from own stock or printed by Lulu |
 | Admin | One place for bookings, classes, books, orders, earnings and email |
 
@@ -82,7 +83,7 @@ Book PDFs and videos are in a private bucket. Each request checks ownership or a
 
 ### Scheduled jobs
 
-One cron trigger runs these in turn, and a failure in one does not stop the others: release unpaid holds, retry refunds, send reminders, send "live now" alerts, announce new classes, send newsletters in batches, clear old rate limits, copy finished class recordings into storage, check print jobs, and send queued email.
+One cron trigger runs these in turn, and a failure in one does not stop the others: release unpaid holds, retry refunds, send reminders, send "live now" alerts, ask for book reviews, announce new classes, send newsletters in batches, clear old rate limits, copy finished class recordings into storage, check print jobs, and send queued email.
 
 ## Data
 
@@ -92,7 +93,8 @@ One cron trigger runs these in turn, and a failure in one does not stop the othe
 | Shop | `book`, `shipping_zone`, `cart`, `cart_item`, `customer_order`, `order_item`, `print_job`, `reading_progress` |
 | Money | `payment`, `refund`, `webhook_event` |
 | Counselling | `availability_rule`, `availability_block`, `booking` |
-| Classes and video | `live_class`, `class_registration`, `class_question`, `recording`, `recording_chapter` |
+| Classes and video | `live_class`, `class_registration`, `class_question`, `recording`, `recording_chapter`, `series` |
+| Offers and reviews | `promotion`, `review`, `book_grant` (a book given by a discount worth the whole price) |
 | Email and site | `subscriber`, `campaign`, `email_log`, `faq`, `setting`, `audit_log`, `rate_limit` |
 
 Money is whole pence. Times are stored in UTC, and availability is set in UK time, so summer time moves the clock and not the appointment.
@@ -105,7 +107,8 @@ Money is whole pence. Times are stored in UTC, and availability is set in UK tim
 | `POST /api/unsubscribe` | One-click unsubscribe from mail apps |
 | `POST /api/live/join`, `/api/live/questions`, `/api/call/join` | The live rooms |
 | `GET /api/library/{slug}/file`, `PUT .../progress` | The book reader |
-| `GET /api/recordings/{slug}/video` | The video player |
+| `GET /api/recordings/{slug}/video` | The video and audio players, and Duroos audio downloads, for signed-in people |
+| `GET /promo/{code}` | A discount link to share |
 | `GET /api/print/{book}/{part}` | Signed print files for Lulu |
 
 The full description is in [`postman/specs/web.openapi.json`](../postman/specs/web.openapi.json). Forms use Next.js server actions.

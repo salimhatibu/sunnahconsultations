@@ -5,7 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useState } from "react"
 
-const LINKS = [["/", "Overview"], ["/bookings", "Bookings"], ["/classes", "Live classes"], ["/recordings", "Recordings"], ["/books", "Bookshop"], ["/orders", "Orders"], ["/earnings", "Earnings"], ["/subscribers", "Subscribers"]] as const
+const LINKS = [["/", "Overview"], ["/bookings", "Bookings"], ["/classes", "Live classes"], ["/recordings", "Recordings"], ["/books", "Bookshop"], ["/orders", "Orders"], ["/promotions", "Promotions"], ["/reviews", "Reviews"], ["/earnings", "Earnings"], ["/subscribers", "Subscribers"]] as const
 export function Nav() {
   const path = usePathname()
   const [openOn, setOpenOn] = useState<string | null>(null)

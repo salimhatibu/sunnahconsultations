@@ -5,6 +5,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { BuyBox } from "@/components/buy-box"
+import { Reviews } from "@/components/reviews"
 import { Page } from "@/components/page"
 import { db, getCustomer } from "@/lib/server"
 
@@ -28,10 +29,11 @@ export default async function BookPage({ params }: Props) {
           <p className="meta soft">{b.pages ? `${b.pages} pages` : null}</p>
           {b.summary ? <p>{b.summary}</p> : null}
           {owned ? <p className="note good">You own this book. <Link href={`/read/${b.slug}`}>Read it now</Link></p> : null}
-          <BuyBox bookId={b.id} digital={owned ? null : priceOf(b, "digital")} print={priceOf(b, "print")} soldOut={Boolean(b.print_enabled) && b.print_supply === "stock" && b.stock < 1} />
+          <BuyBox bookId={b.id} slug={b.slug} digital={owned ? null : priceOf(b, "digital")} print={priceOf(b, "print")} soldOut={Boolean(b.print_enabled) && b.print_supply === "stock" && b.stock < 1} />
           {b.description ? <div className="prose" dangerouslySetInnerHTML={{ __html: sanitizeHtml(b.description) }} /> : null}
         </div>
       </div>
+      <Reviews bookId={b.id} slug={b.slug} me={me} />
     </Page>
   )
 }

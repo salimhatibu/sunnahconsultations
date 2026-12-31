@@ -38,6 +38,10 @@
     {
       "name": "Email",
       "description": "Email preferences"
+    },
+    {
+      "name": "Bookshop",
+      "description": "Books, the bag and discounts."
     }
   ],
   "security": [],
@@ -735,10 +739,9 @@
         "tags": [
           "Recordings"
         ],
-        "summary": "Send part of a class recording to the player",
-        "description": "Who may watch is checked on every request. Published public and unlisted recordings are open; attendee-only ones need a class ticket or a signed-in customer with a confirmed, registered email. An open-ended range is answered with at most 8 MiB, and the player asks for the rest.",
+        "summary": "Send part of a recording's video or audio to the player",
+        "description": "A signed-in account is needed for every recording, and who may watch is checked on every request. Published public and unlisted recordings and Duroos lessons are open to any account; attendee-only ones also need a class ticket or a confirmed, registered email. An open-ended range is answered with at most 8 MiB, and the player asks for the rest. Duroos audio may also be downloaded with `download`.",
         "security": [
-          {},
           {
             "session": []
           }
@@ -769,6 +772,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "required": false,
+            "description": "Send a Duroos audio lesson as a file to keep. Ignored for anything else.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -786,6 +798,18 @@
                   "type": "string",
                   "format": "binary"
                 }
+              },
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
@@ -799,6 +823,18 @@
                 }
               },
               "video/webm": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/mp4": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -828,6 +864,16 @@
           },
           "416": {
             "description": "Range not satisfiable"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -932,6 +978,47 @@
             "description": "Redirects to the confirmation page",
             "headers": {
               "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/promo/{code}": {
+      "get": {
+        "operationId": "applyPromotionLink",
+        "tags": [
+          "Bookshop"
+        ],
+        "summary": "Put a discount code on the visitor's bag",
+        "description": "A link to share. The code is kept on the bag and comes off the price at checkout. Attempts are limited so codes can't be guessed.",
+        "security": [
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            }
+          }
+        ],
+        "responses": {
+          "307": {
+            "description": "To the bookshop, or to the bag saying the link isn't valid",
+            "headers": {
+              "location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "set-cookie": {
                 "schema": {
                   "type": "string"
                 }

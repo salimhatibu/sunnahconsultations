@@ -64,17 +64,22 @@ export function shippingFor(zones: Zone[], country: string, printCount: number):
 
 /* ------------------------------------------------------------ reading */
 
-/** The buyer's own copy, or null. Checked on every request for a book. */
+/** Offered online for nothing, so anyone signed in may read it. */
+const FREE = `(b.status = 'published' AND b.digital_enabled = 1 AND b.digital_price = 0)`
+/** Bought, or given by a discount that took the whole price off. */
+const HELD = `b.id IN (SELECT i.book_id FROM order_item i JOIN customer_order o ON o.id = i.order_id
+       WHERE i.format = 'digital' AND i.revoked_at IS NULL AND o.customer_id = ?1 AND o.status <> 'refunded'
+     UNION SELECT g.book_id FROM book_grant g WHERE g.customer_id = ?1)`
+
+/** The reader's copy, or null. Checked on every request for a book. */
 export const ownedBook = (db: D1, customerId: string, slug: string) =>
-  one<Book>(db, `SELECT b.* FROM book b WHERE b.slug = ?2 AND b.pdf_key IS NOT NULL AND EXISTS (
-      SELECT 1 FROM order_item i JOIN customer_order o ON o.id = i.order_id
-       WHERE i.book_id = b.id AND i.format = 'digital' AND i.revoked_at IS NULL AND o.customer_id = ?1 AND o.status <> 'refunded')`, customerId, slug)
+  one<Book>(db, `SELECT b.* FROM book b WHERE b.slug = ?2 AND b.pdf_key IS NOT NULL AND (${FREE} OR ${HELD})`, customerId, slug)
 
 export type LibraryBook = Book & { page: number | null; percent: number | null; read_at: string | null }
+/** Books that are theirs, and free books they have opened. */
 export const libraryFor = (db: D1, customerId: string) =>
   all<LibraryBook>(db, `SELECT b.*, r.page, r.percent, r.updated_at AS read_at FROM book b LEFT JOIN reading_progress r ON r.book_id = b.id AND r.customer_id = ?1
-     WHERE b.id IN (SELECT i.book_id FROM order_item i JOIN customer_order o ON o.id = i.order_id
-       WHERE i.format = 'digital' AND i.revoked_at IS NULL AND o.customer_id = ?1 AND o.status <> 'refunded') ORDER BY r.updated_at DESC, b.sort`, customerId)
+     WHERE ${HELD} OR (${FREE} AND r.book_id IS NOT NULL) ORDER BY r.updated_at DESC, b.sort`, customerId)
 
 export const getProgress = (db: D1, customerId: string, bookId: string) =>
   one<{ page: number; percent: number; bookmarks: string }>(db, `SELECT page, percent, bookmarks FROM reading_progress WHERE customer_id = ?1 AND book_id = ?2`, customerId, bookId)

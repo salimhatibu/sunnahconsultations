@@ -1,10 +1,11 @@
 "use server"
-import { createSession, endSession, passwordProblem, resetPassword, sendAccountLink, signIn, verifyEmail } from "@sc/db"
-import { cleanEmail } from "@sc/shared"
+import { createCustomer, createSession, endSession, passwordProblem, resetPassword, sendAccountLink, signIn, verifyEmail } from "@sc/db"
+import { cleanEmail, cleanText } from "@sc/shared"
 import { redirect } from "next/navigation"
 import { clearSession, db, getCustomer, isHuman, NOT_HUMAN, refused, sendSoon, sessionToken, setSession, site, throttled, TOO_MANY, type FormState } from "@/lib/server"
 
-const safeNext = (value: unknown) => (typeof value === "string" && /^\/(?![/\\])[\w\-/[\]]*$/.test(value) ? value : "/account")
+/** Only a path on this site, optionally with a class ticket. */
+const safeNext = (value: unknown) => (typeof value === "string" && /^\/(?![/\\])[\w\-/]*(\?ticket=[\w-]+)?$/.test(value) ? value : "/account")
 
 export async function signInAction(_: FormState, form: FormData): Promise<FormState> {
   const email = cleanEmail(form.get("email"))
@@ -16,6 +17,22 @@ export async function signInAction(_: FormState, form: FormData): Promise<FormSt
   const me = await signIn(d, email, password.slice(0, 200))
   if (!me) return { error: "That email address and password don’t match." }
   await setSession(await createSession(d, me.id))
+  redirect(safeNext(form.get("next")))
+}
+export async function signUpAction(_: FormState, form: FormData): Promise<FormState> {
+  const email = cleanEmail(form.get("email")), name = cleanText(form.get("name"), 100), password = form.get("password")
+  if (!email) return { error: "Please enter a valid email address." }
+  if (!name) return { error: "Please enter your name." }
+  const bad = passwordProblem(password)
+  if (bad) return { error: bad }
+  const no = await refused(form, "sign-up", 20, 3600, { value: email, limit: 5 })
+  if (no) return { error: no }
+  const d = await db()
+  const me = await createCustomer(d, { email, name, password: password as string })
+  if (!me) return { error: "There is already an account with that email address. Please sign in." }
+  await setSession(await createSession(d, me.id))
+  await sendAccountLink(d, "verify", email, site().url)
+  sendSoon()
   redirect(safeNext(form.get("next")))
 }
 export async function signOutAction() {

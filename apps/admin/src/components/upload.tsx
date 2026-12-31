@@ -24,7 +24,7 @@ export async function sendFile(kind: FileKind, file: File, onPart?: (done: numbe
   return String((await ask(at, { method: "PATCH", headers: json, body: JSON.stringify({ parts }) })).key)
 }
 
-export function Upload({ name, kind, title, hint, action, value }: { name: string; kind: FileKind; title: string; hint: string; action: string; value?: string | null }) {
+export function Upload({ name, kind, title, hint, action, value, onFile }: { name: string; kind: FileKind; title: string; hint: string; action: string; value?: string | null; onFile?: (file: File | null) => void }) {
   const id = useId(), pick = useRef<HTMLInputElement>(null)
   const [key, setKey] = useState(value ?? "")
   const [file, setFile] = useState("")
@@ -40,7 +40,7 @@ export function Upload({ name, kind, title, hint, action, value }: { name: strin
   async function take(f?: File) {
     if (!f || done !== null) return
     setError(""); setDone(0)
-    try { setKey(await sendFile(kind, f, setDone)); setFile(f.name) } catch (e) { setError((e as Error).message) }
+    try { setKey(await sendFile(kind, f, setDone)); setFile(f.name); onFile?.(f) } catch (e) { setError((e as Error).message) }
     setDone(null)
     if (pick.current) pick.current.value = ""
   }
@@ -52,7 +52,7 @@ export function Upload({ name, kind, title, hint, action, value }: { name: strin
       <span className="hint">{done !== null ? `Uploading… ${done}%` : kind === "pdf" && key ? `${file || "A file is"} uploaded` : hint}</span>
       <label htmlFor={id} className="link plain">{key ? "Replace file" : action}</label>
       <input ref={pick} id={id} type="file" className="sr" accept={kind === "image" ? "image/jpeg,image/png,image/webp" : "application/pdf"} aria-label={`${title}: ${key ? "replace file" : action}`} onChange={(e) => take(e.target.files?.[0])} />
-      {key && done === null ? <button type="button" className="link plain danger" onClick={() => { setKey(""); setFile("") }}>Remove</button> : null}
+      {key && done === null ? <button type="button" className="link plain danger" onClick={() => { setKey(""); setFile(""); onFile?.(null) }}>Remove</button> : null}
       {error ? <p className="note bad" role="alert">{error}</p> : null}
     </div>
   )

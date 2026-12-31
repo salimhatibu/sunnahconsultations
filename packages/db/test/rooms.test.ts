@@ -87,7 +87,7 @@ test("an order is printed once, and never twice after a lost connection", async 
   let mode: "refuse" | "drop" | "ok" = "refuse", made = 0, status = "CREATED"
   const job = (): LuluJob => ({ id: 7, status: { name: status }, line_items: [{ title: "Book", tracking_id: "TRK" }] })
   const lulu: Lulu = {
-    cost: async () => ({ total: "5.00", currency: "GBP" }), getJob: async () => job(),
+    cost: async () => ({ total: "5.00", currency: "GBP" }), coverSize: async () => ({ width: 900, height: 666 }), getJob: async () => job(),
     createJob: async () => { if (mode === "refuse") throw new LuluRefusal("bad file"); made++; if (mode === "drop") throw new Error("timeout"); return job() },
   }
   const links = { site, secret: "s" }
