@@ -25,7 +25,7 @@
     "ACCESS_TEAM_DOMAIN": "salimhatibu786.cloudflareaccess.com",
     "ACCESS_AUD": "0de7d0a5dff69f81c0152059e018207302fd6d355b78483c34561b16163c20b5",
     "CF_ACCOUNT_ID": "94e09a58e9e025aa99f33049b3bd184a",
-    "EMAIL_LIVE": "false",
+    "EMAIL_LIVE": "true",
     "EMAIL_FROM": "Sunnah Consultations <info@sunnahconsultations.co.uk>",
     "EMAIL_REPLY_TO": "sunnahconsultations@outlook.com",
     "LULU_ENVIRONMENT": "sandbox"

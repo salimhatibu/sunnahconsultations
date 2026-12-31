@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { askQuestion, checkPrintLink, clearPrintJob, endClass, importRecordings, joinClass, LuluRefusal, mayWatch, one, printLink, recordingBySlug, run, sendToLulu, startClass, startClassRecording, stopClassRecording, syncPrintJob, type D1, type Lulu, type LuluJob, type Realtime, type Recording, type Bucket } from "../src/index.ts"
+import { askQuestion, sendStarted, checkPrintLink, clearPrintJob, endClass, importRecordings, joinClass, LuluRefusal, mayWatch, one, printLink, recordingBySlug, run, sendToLulu, startClass, startClassRecording, stopClassRecording, syncPrintJob, type D1, type Lulu, type LuluJob, type Realtime, type Recording, type Bucket } from "../src/index.ts"
 import { freshDb, site } from "./harness.ts"
 
 const at = "2027-01-01T00:00:00.000Z"
@@ -100,4 +100,14 @@ test("print links open one file, for a week", async () => {
   assert.equal(await check("key", "b2", "cover", 1000), false)
   assert.equal(await check("other", "b1", "cover", 1000), false)
   assert.equal(await check("key", "b1", "cover", 8 * 86_400_000), false)
+})
+
+test("everyone registered hears once that the class is live", async () => {
+  const db = await freshDb(), { rt } = fakeRooms()
+  await classWithTicket(db)
+  const site = { url: "https://x.test", adminUrl: "https://a.x.test", contactEmail: "c@x.test" } as unknown as Parameters<typeof sendStarted>[1]
+  assert.equal(await sendStarted(db, site), 0)
+  await startClass(db, rt, "c1", "Teacher")
+  assert.equal(await sendStarted(db, site), 1)
+  assert.equal(await sendStarted(db, site), 0)
 })
