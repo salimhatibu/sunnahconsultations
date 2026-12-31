@@ -1,7 +1,7 @@
 "use server"
 import { releaseHold, requestBooking } from "@sc/db"
 import { cleanEmail, cleanText, isZone } from "@sc/shared"
-import { db, isHuman, NO_CARDS, NOT_HUMAN, stripe, throttled, TOO_MANY } from "@/lib/server"
+import { db, NO_CARDS, refused, stripe } from "@/lib/server"
 
 export type Held = { error: string; taken?: boolean } | { paymentId: string; clientSecret: string; amount: number; holdExpiresAt: string }
 export async function holdSession(form: FormData): Promise<Held> {
@@ -12,8 +12,8 @@ export async function holdSession(form: FormData): Promise<Held> {
   const s = stripe()
   if (!s) return { error: NO_CARDS }
   // Holds take a real slot off the calendar, so one visitor can only make a few.
-  if (await throttled("hold", 12, 3600, { value: email, limit: 5 })) return { error: TOO_MANY }
-  if (!(await isHuman(form))) return { error: NOT_HUMAN }
+  const no = await refused(form, "hold", 12, 3600, { value: email, limit: 5 })
+  if (no) return { error: no }
   try {
     const r = await requestBooking(await db(), s, { attendance: form.get("attendance") === "couple" ? "couple" : "individual", startsAt, name, email, timezone: isZone(zone) ? zone : "Europe/London" })
     if (r.ok) return { paymentId: r.paymentId, clientSecret: r.clientSecret, amount: r.amount, holdExpiresAt: r.holdExpiresAt }

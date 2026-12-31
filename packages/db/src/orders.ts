@@ -43,6 +43,13 @@ export async function checkoutBooks(db: D1, stripe: Stripe, input: { cartId: str
     cartId: input.cartId, subtotal: quote.subtotal, shipping: quote.shipping ?? 0, address: quote.needsAddress ? input.address : null,
     items: quote.lines.map((l) => ({ bookId: l.book.id, format: l.format, title: l.book.title, unit: l.unit, quantity: l.quantity, supply: l.format === "print" ? l.book.print_supply : null })),
   }
+  // The same bag sent again, after a declined card or from a second tab, keeps its one payment, so it can't be charged twice.
+  const earlier = await one<{ id: string; intent_id: string }>(db, `SELECT id, intent_id FROM payment WHERE purpose = 'books' AND ref_id = ?1 AND customer_id = ?2 AND amount = ?3 AND snapshot = ?4 AND status = 'pending' AND intent_id IS NOT NULL ORDER BY created_at DESC LIMIT 1`,
+    input.cartId, input.customer.id, quote.total, JSON.stringify(snapshot))
+  if (earlier) {
+    const intent = await stripe.getIntent(earlier.intent_id)
+    if (intent.status !== "canceled" && intent.client_secret) return { paymentId: earlier.id, clientSecret: intent.client_secret }
+  }
   return startPayment(db, stripe, { purpose: "books", refId: input.cartId, amount: quote.total, email: input.customer.email, name: input.customer.name, customerId: input.customer.id, description: "Sunnah Consultations bookshop", snapshot })
 }
 
@@ -53,6 +60,10 @@ export async function fulfilBooks(db: D1, payment: Payment, site: Site): Promise
   const printed = s.items.some((i) => i.format === "print")
   const digital = s.items.some((i) => i.format === "digital")
   const { adminNotifyEmail } = await getSettings(db)
+  const owned: Snapshot["items"] = []
+  for (const i of s.items) {
+    if (i.format === "digital" && (await one(db, `SELECT 1 AS x FROM order_item oi JOIN customer_order o ON o.id = oi.order_id WHERE o.customer_id = ?1 AND oi.book_id = ?2 AND oi.format = 'digital' AND oi.revoked_at IS NULL`, payment.customer_id, i.bookId))) owned.push(i)
+  }
   const statements = [
     db.prepare(`INSERT INTO customer_order (id, number, payment_id, customer_id, email, name, subtotal, shipping, total, fulfilment, address, created_at)
        SELECT ?1, COALESCE(MAX(number), 1000) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11 FROM customer_order`)
@@ -60,16 +71,21 @@ export async function fulfilBooks(db: D1, payment: Payment, site: Site): Promise
     markPaid(db, payment.id),
   ]
   for (const i of s.items) {
-    statements.push(db.prepare(`INSERT INTO order_item (order_id, book_id, format, title, unit_price, quantity, supply, short)
-       SELECT ?1, id, ?3, ?4, ?5, ?6, ?7, CASE WHEN ?7 = 'stock' AND stock < ?6 THEN 1 ELSE 0 END FROM book WHERE id = ?2`).bind(id, i.bookId, i.format, i.title, i.unit, i.quantity, i.supply))
+    // An online book the customer already has, paid for again from another device, is recorded as refunded.
+    statements.push(db.prepare(`INSERT INTO order_item (order_id, book_id, format, title, unit_price, quantity, supply, short, revoked_at)
+       SELECT ?1, id, ?3, ?4, ?5, ?6, ?7, CASE WHEN ?7 = 'stock' AND stock < ?6 THEN 1 ELSE 0 END,
+         CASE WHEN ?3 = 'digital' AND EXISTS (SELECT 1 FROM order_item oi JOIN customer_order o ON o.id = oi.order_id WHERE o.customer_id = ?8 AND oi.book_id = ?2 AND oi.format = 'digital' AND oi.revoked_at IS NULL) THEN ?9 END
+       FROM book WHERE id = ?2`).bind(id, i.bookId, i.format, i.title, i.unit, i.quantity, i.supply, payment.customer_id, iso()))
     if (i.supply === "stock") statements.push(db.prepare(`UPDATE book SET stock = MAX(0, stock - ?2) WHERE id = ?1`).bind(i.bookId, i.quantity))
     statements.push(db.prepare(`DELETE FROM cart_item WHERE cart_id = ?1 AND book_id = ?2 AND format = ?3`).bind(s.cartId, i.bookId, i.format))
   }
+  statements.push(db.prepare(`UPDATE payment SET refund_due = refund_due + (SELECT COALESCE(SUM(unit_price * quantity), 0) FROM order_item WHERE order_id = ?2 AND revoked_at IS NOT NULL),
+     refund_reason = CASE WHEN EXISTS (SELECT 1 FROM order_item WHERE order_id = ?2 AND revoked_at IS NOT NULL) THEN 'Already owned' ELSE refund_reason END WHERE id = ?1`).bind(payment.id, id))
   statements.push(emailInsert(db, {
     to: payment.email, kind: "order", subject: digital ? "Your book is ready to read" : "Thank you for your order", dedupeKey: `order:${payment.id}`,
     content: {
       heading: digital ? "Your book is ready." : "Thank you for your order.",
-      paragraphs: [`Assalamu alaykum ${payment.name},`, ...(digital ? ["You can read your book on our website whenever you are signed in. Downloads aren’t available."] : []), ...(printed ? ["We’ll email you again when your printed copy is on its way."] : [])],
+      paragraphs: [`Assalamu alaykum ${payment.name},`, ...(digital ? ["You can read your book on our website whenever you are signed in. Downloads aren’t available."] : []), ...(printed ? ["We’ll email you again when your printed copy is on its way."] : []), ...owned.map((i) => `You already had “${i.title}” to read online, so we’re refunding ${gbp(i.unit * i.quantity)}.`)],
       rows: [...s.items.map((i): [string, string] => [`${i.title} (${i.format === "digital" ? "read online" : `printed × ${i.quantity}`})`, gbp(i.unit * i.quantity)]), ...(printed ? [["Delivery", gbp(s.shipping)] as [string, string]] : []), ["Total", gbp(payment.amount)]],
       action: digital ? { label: "Read your book", url: `${site.url}/account` } : { label: "View your order", url: `${site.url}/account/orders` },
     },

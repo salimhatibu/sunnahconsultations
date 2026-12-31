@@ -1,6 +1,6 @@
 import { newId, slugify } from "@sc/shared"
 import { all, iso, one, run, type D1 } from "./client.ts"
-import type { Realtime } from "./realtime.ts"
+import type { CloudRecording, Realtime } from "./realtime.ts"
 import { newVideoKey, videoKind, type Bucket } from "./videos.ts"
 
 export type Recording = {
@@ -36,15 +36,30 @@ export async function setVideo(db: D1, bucket: Bucket, id: string, key: string, 
 }
 
 /** Moves finished cloud recordings into our own storage. RealtimeKit deletes its copy after seven days. */
-export async function importRecordings(db: D1, rt: Realtime, bucket: Bucket, download: typeof fetch = fetch): Promise<number> {
-  let n = 0
+export async function importRecordings(db: D1, rt: Realtime, bucket: Bucket, download: typeof fetch = fetch, now = Date.now()): Promise<number> {
+  let n = 0, failure: unknown
   // A copy that was cut off is tried again after half an hour.
-  const stale = iso(Date.now() - 30 * 60_000)
+  const stale = iso(now - 30 * 60_000)
+  // RealtimeKit keeps its copy for seven days. After eight there is nothing left to fetch.
+  const expired = iso(now - 8 * 86_400_000)
   const waiting = `rtk_id IS NOT NULL AND video_key IS NULL AND (video_status = 'processing' OR (video_status = 'uploading' AND updated_at < ?1))`
-  for (const r of await all<Recording>(db, `SELECT * FROM recording WHERE ${waiting} ORDER BY created_at LIMIT 3`, stale)) {
-    const cloud = await rt.getRecording(r.rtk_id as string)
+  const giveUp = (r: Recording) => r.created_at < expired ? run(db, `UPDATE recording SET video_status = 'error', updated_at = ?2 WHERE id = ?1 AND video_key IS NULL`, r.id, iso(now)) : null
+  // Each one is handled on its own, so a recording that fails never holds up those behind it. At most three are copied in one run.
+  for (const r of await all<Recording>(db, `SELECT * FROM recording WHERE ${waiting} ORDER BY created_at LIMIT 20`, stale)) {
+    if (n >= 3) break
+    let cloud: CloudRecording
+    try {
+      cloud = await rt.getRecording(r.rtk_id as string)
+    } catch (error) {
+      failure ??= error
+      await giveUp(r)
+      continue
+    }
     if (cloud.status === "ERRORED") await run(db, `UPDATE recording SET video_status = 'error', updated_at = ?2 WHERE id = ?1`, r.id, iso())
-    if (cloud.status !== "UPLOADED" || !cloud.download_url) continue
+    if (cloud.status !== "UPLOADED" || !cloud.download_url) {
+      await giveUp(r)
+      continue
+    }
     // Claimed first, so two overlapping runs never copy one video twice.
     if (!(await run(db, `UPDATE recording SET video_status = 'uploading', updated_at = ?3 WHERE id = ?2 AND ${waiting}`, stale, r.id, iso()))) continue
     let key = newVideoKey("mp4")
@@ -61,8 +76,10 @@ export async function importRecordings(db: D1, rt: Realtime, bucket: Bucket, dow
     } catch (error) {
       await bucket.delete(key).catch(() => {})
       await run(db, `UPDATE recording SET video_status = 'processing' WHERE id = ?1 AND video_status = 'uploading'`, r.id)
-      throw error
+      failure ??= error
+      await giveUp(r)
     }
   }
+  if (failure) throw failure
   return n
 }

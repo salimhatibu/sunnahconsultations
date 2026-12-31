@@ -11,34 +11,36 @@ const STYLE = { base: { fontFamily: "DM Sans, system-ui, sans-serif", fontSize: 
  * secure frames, so card details never reach this site.
  */
 export function useCard(config: PayConfig): { fields: ReactNode; pay: (clientSecret: string, name: string, email: string) => Promise<string | null> } {
-  const boxes = { number: useRef<HTMLDivElement>(null), expiry: useRef<HTMLDivElement>(null), cvc: useRef<HTMLDivElement>(null) }
-  const { number, expiry, cvc } = boxes
+  // Held as state, not refs: counselling shows these boxes only after a time is held, and Stripe must be set up then.
+  const [number, setNumber] = useState<HTMLDivElement | null>(null)
+  const [expiry, setExpiry] = useState<HTMLDivElement | null>(null)
+  const [cvc, setCvc] = useState<HTMLDivElement | null>(null)
   const stripe = useRef<Stripe | null>(null)
   const card = useRef<StripeCardNumberElement | null>(null)
   const [problem, setProblem] = useState("")
   useEffect(() => {
-    if (!config.key || config.demo) return
+    if (!config.key || config.demo || !number || !expiry || !cvc) return
     let gone = false
     const made: { destroy(): void }[] = []
     import("@stripe/stripe-js/pure").then(({ loadStripe }) => loadStripe(config.key)).then((s) => {
-      if (gone || !s || !number.current || !expiry.current || !cvc.current) return
+      if (gone || !s) return
       const elements = s.elements()
       const classes = { focus: "StripeElement--focus" }
       const a = elements.create("cardNumber", { style: STYLE, classes, placeholder: "1234 5678 9012 3456" })
       const b = elements.create("cardExpiry", { style: STYLE, classes, placeholder: "MM / YY" })
       const c = elements.create("cardCvc", { style: STYLE, classes, placeholder: "CVC" })
-      a.mount(number.current); b.mount(expiry.current); c.mount(cvc.current)
+      a.mount(number); b.mount(expiry); c.mount(cvc)
       made.push(a, b, c)
       stripe.current = s; card.current = a
     }).catch(() => setProblem("The card form didn’t load. Please check your connection and reload the page."))
-    return () => { gone = true; made.forEach((e) => e.destroy()) }
+    return () => { gone = true; stripe.current = null; card.current = null; made.forEach((e) => e.destroy()) }
   }, [config.key, config.demo, number, expiry, cvc])
 
   const fields = config.demo ? <p className="note">Local demo. No card is needed and no money moves.</p> : !config.key ? <p className="note">Card payments aren’t switched on yet.</p> : (
     <>
       <Field id="card-name" label="Name on card" placeholder="Full name" autoComplete="cc-name" required maxLength={100} />
-      <div className="field"><span className="label">Card number</span><div className="input" ref={number} /></div>
-      <div className="two"><div className="field"><span className="label">Expiry date</span><div className="input" ref={expiry} /></div><div className="field"><span className="label">Security code</span><div className="input" ref={cvc} /></div></div>
+      <div className="field"><span className="label">Card number</span><div className="input" ref={setNumber} /></div>
+      <div className="two"><div className="field"><span className="label">Expiry date</span><div className="input" ref={setExpiry} /></div><div className="field"><span className="label">Security code</span><div className="input" ref={setCvc} /></div></div>
       {problem ? <p className="note bad" role="alert">{problem}</p> : null}
     </>
   )

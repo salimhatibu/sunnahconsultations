@@ -2,15 +2,15 @@
 import { confirmSubscriber, subscribe, unsubscribe } from "@sc/db"
 import { cleanEmail, cleanText } from "@sc/shared"
 import { redirect } from "next/navigation"
-import { db, isHuman, NOT_HUMAN, sendSoon, site, throttled, TOO_MANY, type FormState } from "@/lib/server"
+import { db, refused, sendSoon, site, type FormState } from "@/lib/server"
 
 export async function joinUpdates(_: FormState, form: FormData): Promise<FormState> {
   const email = cleanEmail(form.get("email"))
   const name = cleanText(form.get("name"), 100)
   if (!name) return { error: "Please enter your name." }
   if (!email) return { error: "Please enter a valid email address." }
-  if (await throttled("updates", 20, 3600, { value: email, limit: 4 })) return { error: TOO_MANY }
-  if (!(await isHuman(form))) return { error: NOT_HUMAN }
+  const no = await refused(form, "updates", 20, 3600, { value: email, limit: 4 })
+  if (no) return { error: no }
   await subscribe(await db(), { email, name, source: form.get("source") === "class" ? "class page" : "website" }, site())
   sendSoon()
   return { ok: true, message: "Thank you. Please open the email we’ve sent you and confirm your address." }

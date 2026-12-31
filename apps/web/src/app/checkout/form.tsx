@@ -3,7 +3,7 @@ import { gbp } from "@sc/shared"
 import { Field } from "@sc/ui"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useState, type FormEvent, type ReactNode } from "react"
 import { useCard } from "@/components/card-form"
 import { Turnstile } from "@/components/turnstile"
 import { useReady } from "@/components/use-ready"
@@ -20,8 +20,6 @@ export function CheckoutForm({ config, siteKey, customer, subtotal, needsAddress
   const [shipping, setShipping] = useState<number | null>(needsAddress ? null : 0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ text: string; signIn?: boolean; n: number } | null>(null)
-  // A payment already started for exactly this form is reused after a declined card, so one order never has two charges.
-  const started = useRef<{ print: string; clientSecret: string; paymentId: string; email: string } | null>(null)
   useEffect(() => {
     if (!needsAddress) return
     let gone = false
@@ -34,17 +32,12 @@ export function CheckoutForm({ config, siteKey, customer, subtotal, needsAddress
     e.preventDefault()
     if (busy || total === null) return
     const form = new FormData(e.currentTarget)
-    const print = JSON.stringify([total, ...["ship-name", "line1", "line2", "city", "region", "postcode", "country", "phone"].map((k) => form.get(k))])
     const fail = (text: string, signIn?: boolean) => { setError({ text, signIn, n: Date.now() }); setBusy(false) }
     setBusy(true); setError(null)
     try {
-      if (started.current?.print !== print) {
-        const r = await beginCheckout(form)
-        if ("error" in r) return fail(r.error, r.signIn)
-        started.current = { print, ...r }
-      }
-      const s = started.current
-      if (!s) return
+      // Asked every time: the server reuses the payment only while the bag and address still match it.
+      const s = await beginCheckout(form)
+      if ("error" in s) return fail(s.error, s.signIn)
       const problem = await pay(s.clientSecret, String(form.get("card-name") || customer?.name || form.get("name") || ""), s.email)
       if (problem) return fail(problem)
       router.push(`/checkout/done?payment=${s.paymentId}`)

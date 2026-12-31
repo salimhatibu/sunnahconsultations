@@ -2,7 +2,7 @@
 import { createSession, endSession, passwordProblem, resetPassword, sendAccountLink, signIn, verifyEmail } from "@sc/db"
 import { cleanEmail } from "@sc/shared"
 import { redirect } from "next/navigation"
-import { clearSession, db, getCustomer, isHuman, NOT_HUMAN, sendSoon, sessionToken, setSession, site, throttled, TOO_MANY, type FormState } from "@/lib/server"
+import { clearSession, db, getCustomer, isHuman, NOT_HUMAN, refused, sendSoon, sessionToken, setSession, site, throttled, TOO_MANY, type FormState } from "@/lib/server"
 
 const safeNext = (value: unknown) => (typeof value === "string" && /^\/(?![/\\])[\w\-/[\]]*$/.test(value) ? value : "/account")
 
@@ -10,8 +10,8 @@ export async function signInAction(_: FormState, form: FormData): Promise<FormSt
   const email = cleanEmail(form.get("email"))
   const password = form.get("password")
   if (!email || typeof password !== "string" || !password) return { error: "Please enter your email address and password." }
-  if (await throttled("sign-in", 60, 900, { value: email, limit: 8 })) return { error: TOO_MANY }
-  if (!(await isHuman(form))) return { error: NOT_HUMAN }
+  const no = await refused(form, "sign-in", 60, 900, { value: email, limit: 8 })
+  if (no) return { error: no }
   const d = await db()
   const me = await signIn(d, email, password.slice(0, 200))
   if (!me) return { error: "That email address and password don’t match." }

@@ -27,7 +27,7 @@ export type CartLine = { book: Book; format: Format; quantity: number; unit: num
 export async function getCart(db: D1, cartId: string | undefined): Promise<CartLine[]> {
   if (!cartId) return []
   const rows = await all<Book & { c_format: Format; c_quantity: number }>(db,
-    `SELECT b.*, i.format AS c_format, i.quantity AS c_quantity FROM cart_item i JOIN book b ON b.id = i.book_id WHERE i.cart_id = ?1 ORDER BY b.sort, i.format`, cartId)
+    `SELECT b.*, i.format AS c_format, i.quantity AS c_quantity FROM cart_item i JOIN book b ON b.id = i.book_id WHERE i.cart_id = ?1 ORDER BY b.sort, b.id, i.format`, cartId)
   return rows.map(({ c_format, c_quantity, ...book }) => {
     const unit = priceOf(book, c_format)
     const enough = c_format === "digital" || book.print_supply === "lulu" || book.stock >= c_quantity
