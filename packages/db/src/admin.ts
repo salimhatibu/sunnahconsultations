@@ -66,7 +66,11 @@ export type BookRow = Book & { archived_at: string | null; sold: number }
 export const listBooksAdmin = (db: D1, tab: Tab, month: string) => all<BookRow>(db,
   `SELECT b.*, (SELECT COALESCE(SUM(i.quantity), 0) FROM order_item i JOIN customer_order o ON o.id = i.order_id WHERE i.book_id = b.id AND i.revoked_at IS NULL AND o.created_at >= ?2) AS sold FROM book b WHERE ${TAB} ORDER BY sort, created_at`, tab, month)
 export const listRecordingsAdmin = (db: D1, tab: Tab) => all<Recording & { archived_at: string | null }>(db, `SELECT * FROM recording WHERE ${TAB} ORDER BY sort, created_at DESC`, tab)
-export const tabCount = async (db: D1, table: "book" | "recording") => (await one<{ n: number }>(db, `SELECT COUNT(*) AS n FROM ${table} WHERE status = 'published' AND archived_at IS NULL`))?.n ?? 0
+/** How many rows sit behind each tab. */
+export const tabCounts = async (db: D1, table: "book" | "recording") => (await one<Record<Tab, number>>(db,
+  `SELECT COUNT(*) FILTER (WHERE archived_at IS NULL AND status = 'published') AS published, COUNT(*) FILTER (WHERE archived_at IS NULL AND status = 'draft') AS draft, COUNT(*) FILTER (WHERE archived_at IS NOT NULL) AS archived FROM ${table}`)) as Record<Tab, number>
+export const classCounts = async (db: D1) => (await one<{ upcoming: number; past: number; drafts: number }>(db,
+  `SELECT COUNT(*) FILTER (WHERE status IN ('announced','scheduled','live')) AS upcoming, COUNT(*) FILTER (WHERE status IN ('ended','cancelled')) AS past, COUNT(*) FILTER (WHERE status = 'draft') AS drafts FROM live_class`)) as { upcoming: number; past: number; drafts: number }
 export const getBook = (db: D1, id: string) => one<BookRow>(db, `SELECT *, 0 AS sold FROM book WHERE id = ?1`, id)
 export const getRecording = (db: D1, id: string) => one<Recording & { archived_at: string | null }>(db, `SELECT * FROM recording WHERE id = ?1`, id)
 export const archive = (db: D1, table: "book" | "recording", id: string, away: boolean) => run(db, `UPDATE ${table} SET archived_at = ?2, status = 'draft', updated_at = ?3 WHERE id = ?1`, id, away ? iso() : null, iso())
