@@ -16,7 +16,7 @@ export default async function Earnings({ searchParams }: { searchParams: Promise
   const most = Math.max(1, ...e.sources.map((x) => x.net))
   return (
     <>
-      <Head title="Earnings" sub="Review income from counselling, classes and books."><a className="btn" href={`/earnings/export?month=${m.key}`}>Download report</a></Head>
+      <Head title="Earnings" sub="Review income from counselling, classes and books."><a className="quiet" href={`/earnings/export?month=${m.key}`}>Spreadsheet (CSV)</a><a className="btn" href={`/earnings/report?month=${m.key}`}>Download report (PDF)</a></Head>
       <div className="work">
         <Filters bare selects={[{ name: "month", label: "Month", options: months().map((x) => [x.key, x.label]) }]} />
         <Stats items={[{ label: "Gross revenue", value: gbp(e.gross, true) }, { label: "Refunds", value: gbp(e.refunds, true) }, { label: "Net earnings", value: gbp(e.net, true) }, { label: "Paid out", value: payouts ? gbp(inMonth.filter((p) => p.status === "paid").reduce((n, p) => n + p.amount, 0), true) : "–" }]} />

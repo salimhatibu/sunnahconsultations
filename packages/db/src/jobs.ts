@@ -57,7 +57,7 @@ export async function sendStarted(db: D1, site: Site): Promise<number> {
     `SELECT r.*, c.title, c.started_at FROM live_class c JOIN class_registration r ON r.class_id = c.id AND r.status = 'registered'
       WHERE c.status = 'live' AND c.remind = 1 AND NOT EXISTS (SELECT 1 FROM email_log e WHERE e.dedupe_key = 'class-live:' || r.id || ':' || c.started_at) LIMIT 500`)
   for (let i = 0; i < people.length; i += 40) {
-    await db.batch(people.slice(i, i + 40).map((p) => emailInsert(db, { to: p.email, kind: "reminder", subject: `Live now: ${p.title}`, dedupeKey: `class-live:${p.id}:${p.started_at}`, content: { heading: "Your class has started.", paragraphs: [`Assalamu alaykum ${p.name},`, `“${p.title}” is live now.`], action: { label: "Join the class", url: `${site.url}/live/${p.join_token}` } } }, site)))
+    await db.batch(people.slice(i, i + 40).map((p) => emailInsert(db, { to: p.email, kind: "reminder", subject: `Live now: ${p.title}`, dedupeKey: `class-live:${p.id}:${p.started_at}`, content: { heading: "Your class has started.", paragraphs: [`Assalamu alaykum ${p.name},`, `“${p.title}” is live now.`], action: { label: "Join the class", url: `${site.url}/live/${p.join_token}` } } })))
   }
   return people.length
 }
