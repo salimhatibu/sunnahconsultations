@@ -1,0 +1,40 @@
+{
+  "name": "sunnahconsultations",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter @sc/web --filter @sc/admin dev",
+    "dev:web": "pnpm --filter @sc/web dev",
+    "dev:admin": "pnpm --filter @sc/admin dev",
+    "build": "pnpm -r --workspace-concurrency=1 build",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "lint": "eslint apps packages",
+    "test": "node --test --test-reporter=spec 'packages/*/test/*.test.ts' 'apps/*/test/*.test.ts'",
+    "setup:local": "pnpm db:migrate:local && pnpm db:seed:local",
+    "db:migrate:local": "pnpm --filter @sc/web exec wrangler d1 migrations apply sunnahconsultations --local --persist-to ../../.wrangler/state",
+    "db:seed:local": "pnpm --filter @sc/web exec wrangler d1 execute sunnahconsultations --local --persist-to ../../.wrangler/state --yes --file=../../packages/db/seed/starter.sql && pnpm --filter @sc/web exec wrangler d1 execute sunnahconsultations --local --persist-to ../../.wrangler/state --yes --file=../../packages/db/seed/sample.sql && node scripts/sample-files.mjs",
+    "stripe:stub": "node scripts/stripe-stub.mjs",
+    "test:e2e": "playwright test"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "sharp",
+      "esbuild",
+      "unrs-resolver",
+      "workerd"
+    ]
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.19.9",
+    "eslint": "^9.39.4",
+    "eslint-config-next": "16.4.6",
+    "prettier": "^3.4.2",
+    "typescript": "5.7.3"
+  }
+}

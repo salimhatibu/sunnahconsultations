@@ -1,0 +1,29 @@
+# Copy to .dev.vars for local work. Never commit .dev.vars.
+# Cloudflare's published always-pass Turnstile test secret:
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+# sk_local_demo with STRIPE_API_URL uses `pnpm stripe:stub` instead of Stripe. Works on localhost only.
+STRIPE_SECRET_KEY=sk_local_demo
+STRIPE_API_URL=http://localhost:4242
+STRIPE_WEBHOOK_SECRET=
+RESEND_API_KEY=
+RESEND_WEBHOOK_SECRET=
+EMAIL_FROM=
+EMAIL_REPLY_TO=
+# While EMAIL_LIVE is false, only this address receives mail.
+EMAIL_TEST_TO=
+CF_ACCOUNT_ID=
+RTK_APP_ID=
+RTK_API_TOKEN=
+LULU_CLIENT_KEY=
+LULU_CLIENT_SECRET=
+LULU_WEBHOOK_SECRET=
+# Signs the links Lulu uses to fetch print files. The same value goes in both apps.
+PRINT_LINK_SECRET=local-print-links
+# Local stand-ins, used only on localhost.
+CF_API_URL=
+LULU_API_URL=
+# Local addresses, used in place of the live ones in wrangler.jsonc.
+PUBLIC_URL=http://localhost:3000
+ADMIN_URL=http://localhost:3001
+# Cloudflare's published always-pass Turnstile test key, to match the test secret above.
+TURNSTILE_SITE_KEY=1x00000000000000000000AA

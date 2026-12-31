@@ -1,0 +1,39 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sunnahconsultations",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-17",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "routes": [
+    { "pattern": "sunnahconsultations.co.uk", "custom_domain": true },
+    // Sent on to the address above by worker.ts.
+    { "pattern": "www.sunnahconsultations.co.uk", "custom_domain": true }
+  ],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true, "traces": { "enabled": true } },
+  // preview_database_id keeps the local database separate from the live one.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "sunnahconsultations", "database_id": "d34b89f2-4a67-4eda-b8b9-37bde33f9ac3", "preview_database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../../packages/db/migrations" }
+  ],
+  // MEDIA holds images anyone may see. LIBRARY holds book files and is only ever read through the ownership check.
+  "r2_buckets": [
+    { "binding": "MEDIA", "bucket_name": "sunnahconsultations-media" },
+    { "binding": "LIBRARY", "bucket_name": "sunnahconsultations-library" }
+  ],
+  // Public settings. Secrets are listed in .dev.vars.example and set with `wrangler secret put`.
+  "vars": {
+    "PUBLIC_URL": "https://sunnahconsultations.co.uk",
+    "ADMIN_URL": "https://admin.sunnahconsultations.co.uk",
+    // Search engines are kept out until this is "true".
+    "ALLOW_INDEXING": "false",
+    "CF_ACCOUNT_ID": "94e09a58e9e025aa99f33049b3bd184a",
+    "EMAIL_LIVE": "true",
+    "EMAIL_FROM": "Sunnah Consultations <info@sunnahconsultations.co.uk>",
+    "EMAIL_REPLY_TO": "sunnahconsultations@outlook.com",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAHJ7t2O81H-R4dBh",
+    "STRIPE_PUBLISHABLE_KEY": "pk_test_51UreO9HbV82fv33ZJUs5tlaCXiJytGsqQoBX3UNFwulYwwJTLGRZazPeqPMh8YUTyrbdxQPCopLVcmJUkAcTMfVT00K0sPJrYQ",
+    "LULU_ENVIRONMENT": "sandbox"
+  }
+}
