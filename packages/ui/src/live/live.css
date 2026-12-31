@@ -1,6 +1,18 @@
 .live { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 34px; align-items: start; }
-.live-stage { background: var(--plum); color: var(--cream); border-radius: 16px; padding: 18px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto; gap: 14px; min-height: 560px; }
-.live-stage:fullscreen { border-radius: 0; padding: 14px; }
+.live-stage { background: var(--plum); color: var(--cream); border-radius: 16px; padding: 18px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 14px; min-height: 560px; }
+.live-dock { display: grid; gap: 14px; min-width: 0; }
+/* Full screen: the picture takes everything, and the rest floats over it until the pointer moves away. */
+.live-stage.is-big { position: fixed; inset: 0; z-index: 1000; display: block; min-height: 0; padding: 0; border-radius: 0; background: #000; }
+.live-stage.is-big .live-view { position: absolute; inset: 0; min-height: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr); border-radius: 0; background: #000; }
+.live-stage.is-big .live-view > p { place-self: center; }
+.live-stage.is-big .live-view video.fit { max-height: none; min-height: 0; }
+.live-stage.is-big .tile.big { min-height: 0; }
+.live-stage.is-big .live-bar, .live-stage.is-big .live-dock { position: absolute; left: 0; right: 0; z-index: 2; transition: opacity .3s; }
+.live-stage.is-big .live-bar { top: 0; padding: max(12px, env(safe-area-inset-top)) 18px 40px; background: linear-gradient(#000e, #0007 55%, transparent); pointer-events: none; }
+.live-stage.is-big .live-dock { bottom: 0; padding: 40px 14px max(16px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, #000d); }
+.live-stage.is-big .live-notices { position: absolute; top: 64px; left: 14px; right: 14px; z-index: 3; }
+.live-stage.is-big.is-idle { cursor: none; }
+.live-stage.is-big.is-idle .live-bar, .live-stage.is-big.is-idle .live-dock { opacity: 0; pointer-events: none; }
 .live-bar { display: flex; align-items: center; gap: 12px; font: 500 15px/22px var(--sans); min-height: 44px; }
 .live-bar .dot { width: 9px; height: 9px; border-radius: 50%; background: #e9695f; } .live-bar b { letter-spacing: .1em; font-weight: 600; }
 .live-full { margin-left: auto; width: 44px; height: 44px; border: 0; background: none; color: inherit; display: grid; place-items: center; }

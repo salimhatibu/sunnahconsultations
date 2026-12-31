@@ -12,6 +12,7 @@ const PATHS: Record<string, ReactNode> = {
   hand: <path d="M7 12V6.500a1.500 1.500 0 0 1 3 0V11m0-5.500a1.500 1.500 0 0 1 3 0V11m0-4.500a1.500 1.500 0 0 1 3 0V13m0-3a1.500 1.500 0 0 1 3 0v4.500A6.500 6.500 0 0 1 12.500 21c-3 0-4.300-1.500-5.700-4L4.700 13.300a1.500 1.500 0 0 1 2.500-1.600L8.500 13.500" />,
   leave: <path d="M14 4.500H6.500v15H14M10.500 12H21m-3.500-3.500L21 12l-3.500 3.500" />,
   full: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
+  shrink: <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />,
 }
 export function Icon({ name, off }: { name: string; off?: boolean }) {
   return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.700" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{PATHS[name]}{off ? <path d="M4 4l16 16" /> : null}</svg>
@@ -44,23 +45,76 @@ export function Tile({ peer, self, big }: { peer: Peer; self?: boolean; big?: bo
   )
 }
 
+/**
+ * Full screen. The picture covers everything, and the controls appear only while the pointer is near
+ * the bottom, or after a tap or a key press. Where a browser can't do real full screen on a panel
+ * (iPhones), the panel covers the page instead.
+ */
+function useFullScreen() {
+  const box = useRef<HTMLDivElement>(null), dock = useRef<HTMLDivElement>(null)
+  const [big, setBig] = useState(false)
+  const [shown, setShown] = useState(true)
+  useEffect(() => {
+    const left = () => { if (!document.fullscreenElement) setBig(false) }
+    document.addEventListener("fullscreenchange", left)
+    return () => document.removeEventListener("fullscreenchange", left)
+  }, [])
+  useEffect(() => {
+    const el = box.current
+    if (!big || !el) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const hideIn = (ms: number) => { clearTimeout(timer); timer = setTimeout(() => setShown(false), ms) }
+    const peek = () => { setShown(true); hideIn(3000) }
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return
+      if (e.clientY >= (dock.current?.getBoundingClientRect().top ?? window.innerHeight) - 40) { clearTimeout(timer); timer = undefined; setShown(true) }
+      else hideIn(600)
+    }
+    const press = (e: PointerEvent) => { if (e.pointerType !== "mouse") peek() }
+    const out = () => hideIn(600)
+    const key = (e: KeyboardEvent) => (e.key === "Escape" ? setBig(false) : peek())
+    el.addEventListener("pointermove", move); el.addEventListener("pointerdown", press); el.addEventListener("pointerleave", out)
+    window.addEventListener("keydown", key)
+    const scroll = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    peek()
+    return () => {
+      clearTimeout(timer)
+      el.removeEventListener("pointermove", move); el.removeEventListener("pointerdown", press); el.removeEventListener("pointerleave", out)
+      window.removeEventListener("keydown", key)
+      document.body.style.overflow = scroll
+    }
+  }, [big])
+  function toggle() {
+    if (big) {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+      return setBig(false)
+    }
+    setBig(true)
+    box.current?.requestFullscreen?.().catch(() => {})
+  }
+  return { box, dock, big, idle: big && !shown, toggle }
+}
+
 /** The dark panel from the design: a shared screen or cameras, with the controls along the bottom. */
 export function Stage({ room, speakers, self, banner, controls, empty }: { room: Room; speakers: Peer[]; self: Peer | null; banner?: ReactNode; controls: ReactNode; empty: string }) {
-  const box = useRef<HTMLDivElement>(null)
+  const { box, dock, big, idle, toggle } = useFullScreen()
   const sharer = sharerOf(room.meeting, room.peers)
   const people = [...(self ? [{ peer: self, self: true }] : []), ...speakers.map((peer) => ({ peer, self: false }))]
   const notices = [...(room.offline ? ["Your connection dropped. Reconnecting…"] : []), ...room.weak.map((n) => `${n}’s connection is weak, so their sound may break up.`)]
   return (
-    <div className="live-stage on-dark" ref={box}>
+    <div className={`live-stage on-dark${big ? " is-big" : ""}${idle ? " is-idle" : ""}`} ref={box}>
       {room.peers.map((p) => <Sound key={p.id} track={p.audioEnabled ? p.audioTrack : undefined} />)}
       {sharer && !sharer.self ? <Sound track={sharer.screenShareTracks?.audio} /> : null}
-      <div className="live-bar">{banner}<button type="button" className="live-full" aria-label="Full screen" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : box.current?.requestFullscreen?.())?.catch(() => {})}><Icon name="full" /></button></div>
+      <div className="live-bar">{banner}{big ? null : <button type="button" className="live-full" aria-label="Full screen" onClick={toggle}><Icon name="full" /></button>}</div>
       <div className="live-view">
         {sharer ? <Picture track={sharer.screenShareTracks?.video} label={sharer.self ? "Your shared screen" : `${sharer.name}’s shared screen`} fit /> : people.length ? <div className="tiles" data-n={Math.min(people.length, 4)}>{people.map((x) => <Tile key={x.peer.id} {...x} big />)}</div> : <p>{empty}</p>}
       </div>
-      {sharer && people.length ? <div className="live-strip">{people.map((x) => <Tile key={x.peer.id} {...x} />)}</div> : null}
       <div className="live-notices" role="status">{notices.map((n) => <p key={n}>{n}</p>)}</div>
-      <div className="live-controls">{controls}</div>
+      <div className="live-dock" ref={dock}>
+        {sharer && people.length ? <div className="live-strip">{people.map((x) => <Tile key={x.peer.id} {...x} />)}</div> : null}
+        <div className="live-controls">{controls}{big ? <button type="button" className="ctl" onClick={toggle}><Icon name="shrink" /><span>Exit full screen</span></button> : null}</div>
+      </div>
     </div>
   )
 }
