@@ -1,15 +1,15 @@
 "use server"
 import { registerForClass } from "@sc/db"
 import { cleanEmail, cleanText } from "@sc/shared"
-import { db, isHuman, NOT_HUMAN, sendSoon, site, stripe, throttled, TOO_MANY } from "@/lib/server"
+import { db, refused, sendSoon, site, stripe } from "@/lib/server"
 
 export type Registered = { error: string } | { message: string } | { link: string } | { paymentId: string; clientSecret: string; amount: number }
 export async function registerAction(form: FormData): Promise<Registered> {
   const email = cleanEmail(form.get("email")), name = cleanText(form.get("name"), 100)
   if (!name) return { error: "Please enter your name." }
   if (!email) return { error: "Please enter a valid email address." }
-  if (await throttled("register", 60, 3600, { value: email, limit: 8 })) return { error: TOO_MANY }
-  if (!(await isHuman(form))) return { error: NOT_HUMAN }
+  const no = await refused(form, "register", 60, 3600, { value: email, limit: 8 })
+  if (no) return { error: no }
   try {
     const r = await registerForClass(await db(), stripe(), String(form.get("class")), { name, email }, site())
     sendSoon()

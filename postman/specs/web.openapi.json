@@ -34,6 +34,10 @@
     {
       "name": "Recordings",
       "description": "Class recordings kept in private storage"
+    },
+    {
+      "name": "Email",
+      "description": "Email preferences"
     }
   ],
   "security": [],
@@ -824,6 +828,115 @@
           },
           "416": {
             "description": "Range not satisfiable"
+          }
+        }
+      }
+    },
+    "/api/unsubscribe": {
+      "post": {
+        "operationId": "unsubscribeOneClick",
+        "tags": [
+          "Email"
+        ],
+        "summary": "Unsubscribe in one click",
+        "description": "Called by mail apps from the List-Unsubscribe header (RFC 8058). Repeats are safe.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The subscriber's unsubscribe token, from the email."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "List-Unsubscribe": {
+                    "type": "string",
+                    "enum": [
+                      "One-Click"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Unsubscribed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "openUnsubscribeLink",
+        "tags": [
+          "Email"
+        ],
+        "summary": "Open the unsubscribe page",
+        "security": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The subscriber's unsubscribe token, from the email."
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Redirects to the confirmation page",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }

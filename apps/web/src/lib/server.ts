@@ -43,6 +43,17 @@ export async function throttled(action: string, perIp: number, seconds: number, 
 }
 export const TOO_MANY = "Too many attempts. Please wait a few minutes and try again."
 
+/**
+ * The checks on a public form that names an email address, in an order that matters: the
+ * address's own allowance is spent only after the bot check, so someone who can't pass it
+ * can't use up another person's attempts and lock them out.
+ */
+export async function refused(form: FormData, action: string, perIp: number, seconds: number, key: { value: string; limit: number }): Promise<string | null> {
+  if (await throttled(action, perIp, seconds)) return TOO_MANY
+  if (!(await isHuman(form))) return NOT_HUMAN
+  return (await allow(await db(), `${action}:key:${key.value}`, key.limit, seconds)) ? null : TOO_MANY
+}
+
 /** Checks the Turnstile answer that came with a public form. Without a secret, forms stay closed. */
 export async function isHuman(form: FormData): Promise<boolean> {
   const secret = process.env.TURNSTILE_SECRET

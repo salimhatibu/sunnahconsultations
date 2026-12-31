@@ -5,6 +5,8 @@ RESEND_API_KEY=
 EMAIL_FROM=
 EMAIL_REPLY_TO=
 EMAIL_TEST_TO=
+# Keeps email in the log on this computer, whatever wrangler.jsonc says.
+EMAIL_LIVE=false
 CF_ACCOUNT_ID=
 RTK_APP_ID=
 RTK_API_TOKEN=

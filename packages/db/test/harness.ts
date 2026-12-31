@@ -7,7 +7,7 @@ import type { D1, Stripe, StripeIntent, StripeRefund } from "../src/index.ts"
 
 // Real D1 (workerd's SQLite), in memory, one fresh database per test.
 const { getPlatformProxy } = createRequire(new URL("../../../apps/web/package.json", import.meta.url))("wrangler")
-const names = Array.from({ length: 10 }, (_, i) => `DB${i}`)
+const names = Array.from({ length: 20 }, (_, i) => `DB${i}`)
 const dir = mkdtempSync(join(tmpdir(), "sc-test-"))
 writeFileSync(join(dir, "wrangler.json"), JSON.stringify({ name: "sc-test", compatibility_date: "2026-09-01", d1_databases: names.map((n, i) => ({ binding: n, database_name: n, database_id: `00000000-0000-0000-0000-0000000000${10 + i}` })) }))
 const proxy = await getPlatformProxy({ configPath: join(dir, "wrangler.json"), persist: false })

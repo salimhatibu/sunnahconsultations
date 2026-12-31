@@ -13,9 +13,9 @@ export type OutgoingEmail = { to: string; subject: string; kind: string; content
 
 export function emailInsert(db: D1, mail: OutgoingEmail) {
   const { html, text } = renderEmail(mail.content)
-  const headers = mail.content.unsubscribeUrl
-    ? JSON.stringify({ "List-Unsubscribe": `<${mail.content.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" })
-    : null
+  // Mail apps POST to the header address without opening it, so it goes to the route that acts on that, not to the page.
+  const oneClick = mail.content.unsubscribeUrl?.replace("/updates/unsubscribe?", "/api/unsubscribe?")
+  const headers = oneClick ? JSON.stringify({ "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }) : null
   return db.prepare(
     `INSERT INTO email_log (id, dedupe_key, kind, recipient, subject, html, text, headers, campaign_id, created_at)
      VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(dedupe_key) DO NOTHING`
@@ -25,15 +25,25 @@ export function emailInsert(db: D1, mail: OutgoingEmail) {
 export const queueEmail = async (db: D1, mail: OutgoingEmail) => void (await emailInsert(db, mail).run())
 
 const MAX_ATTEMPTS = 5
-type Row = { id: string; recipient: string; subject: string; html: string; text: string; headers: string | null; kind: string; attempts: number }
+const GIVE_UP_AFTER = 24 * 3600_000
+// Resend allows ten requests a second. This stays under it.
+const PACE_MS = 120
+type Row = { id: string; recipient: string; subject: string; html: string; text: string; headers: string | null; kind: string; attempts: number; created_at: string }
 
-/** Sends what is waiting. Each message is claimed first, so two runs at once cannot send it twice. */
+/** Refusals that are about the service or the account, not about this message. */
+const passing = (status: number) => status === 0 || status === 401 || status === 403 || status === 408 || status === 409 || status === 429 || status >= 500
+
+/**
+ * Sends what is waiting. Each message is claimed first, so two runs at once cannot send it twice.
+ * A failed message waits longer each time (for a queued one, `claimed_at` is when to try next).
+ * A message Resend refuses is given up after five tries; while Resend is busy or down, after a day.
+ */
 export async function flushEmails(db: D1, config: EmailConfig, limit = 50, now = Date.now()): Promise<{ sent: number; logged: number; failed: number }> {
   const totals = { sent: 0, logged: 0, failed: 0 }
   const rows = await all<Row>(db,
-    `SELECT id, recipient, subject, html, text, headers, kind, attempts FROM email_log
-      WHERE (status = 'queued' OR (status = 'sending' AND claimed_at < ?1)) AND html IS NOT NULL ORDER BY campaign_id IS NOT NULL, created_at LIMIT ?2`,
-    iso(now - 10 * 60_000), limit)
+    `SELECT id, recipient, subject, html, text, headers, kind, attempts, created_at FROM email_log
+      WHERE ((status = 'queued' AND (claimed_at IS NULL OR claimed_at <= ?3)) OR (status = 'sending' AND claimed_at < ?1)) AND html IS NOT NULL ORDER BY campaign_id IS NOT NULL, created_at LIMIT ?2`,
+    iso(now - 10 * 60_000), limit, iso(now))
   for (const row of rows) {
     const claimed = await run(db, `UPDATE email_log SET status = 'sending', claimed_at = ?2, attempts = attempts + 1
       WHERE id = ?1 AND attempts = ?3 AND status IN ('queued','sending')`, row.id, iso(now), row.attempts)
@@ -44,6 +54,7 @@ export async function flushEmails(db: D1, config: EmailConfig, limit = 50, now =
       totals.logged++
       continue
     }
+    let status = 0
     try {
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -51,16 +62,22 @@ export async function flushEmails(db: D1, config: EmailConfig, limit = 50, now =
         body: JSON.stringify({ from: config.from, to: [row.recipient], subject: row.subject, html: row.html, text: row.text, ...(config.replyTo ? { reply_to: config.replyTo } : {}), ...(row.headers ? { headers: JSON.parse(row.headers) } : {}) }),
         signal: AbortSignal.timeout(15_000),
       })
+      status = res.status
       const reply = (await res.json().catch(() => ({}))) as { id?: string; message?: string }
       if (!res.ok) throw new Error(`Resend replied ${res.status}: ${reply.message ?? ""}`)
       // The body can hold a private link, so it is dropped once the message has gone.
       await run(db, `UPDATE email_log SET status = 'sent', sent_at = ?2, provider_id = ?3, error = NULL, html = NULL, text = NULL WHERE id = ?1`, row.id, iso(), reply.id ?? null)
       totals.sent++
     } catch (error) {
-      const last = row.attempts + 1 >= MAX_ATTEMPTS
-      await run(db, `UPDATE email_log SET status = ?2, error = ?3 WHERE id = ?1`, row.id, last ? "failed" : "queued", String((error as Error).message).slice(0, 300))
+      const out = passing(status)
+      const last = out ? now - Date.parse(row.created_at) >= GIVE_UP_AFTER : row.attempts + 1 >= MAX_ATTEMPTS
+      const next = iso(now + Math.min(60, 2 ** row.attempts) * 60_000)
+      await run(db, `UPDATE email_log SET status = ?2, error = ?3, claimed_at = ?4 WHERE id = ?1`, row.id, last ? "failed" : "queued", String((error as Error).message).slice(0, 300), next)
       totals.failed++
+      // The rest would be refused the same way. They wait for the next run.
+      if (out) break
     }
+    await new Promise((resolve) => setTimeout(resolve, PACE_MS))
   }
   return totals
 }

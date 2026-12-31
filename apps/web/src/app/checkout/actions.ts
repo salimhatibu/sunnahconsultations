@@ -1,7 +1,7 @@
 "use server"
 import { CheckoutError, checkoutBooks, createCustomer, createSession, customerByEmail, passwordProblem, quoteCart, sendAccountLink, type Address } from "@sc/db"
 import { cleanEmail, cleanText, isCountry } from "@sc/shared"
-import { bagId, db, getCustomer, isHuman, NO_CARDS, NOT_HUMAN, sendSoon, setSession, site, stripe, throttled, TOO_MANY } from "@/lib/server"
+import { bagId, db, getCustomer, NO_CARDS, refused, sendSoon, setSession, site, stripe } from "@/lib/server"
 
 export type Begin = { error: string; signIn?: boolean } | { clientSecret: string; paymentId: string; email: string }
 
@@ -27,8 +27,8 @@ export async function beginCheckout(form: FormData): Promise<Begin> {
   let me = await getCustomer()
   const email = me?.email ?? cleanEmail(form.get("email"))
   if (!email) return { error: "Please enter a valid email address." }
-  if (await throttled("checkout", 40, 3600, { value: email, limit: 15 })) return { error: TOO_MANY }
-  if (!(await isHuman(form))) return { error: NOT_HUMAN }
+  const no = await refused(form, "checkout", 40, 3600, { value: email, limit: 15 })
+  if (no) return { error: no }
   const quote = await quoteCart(d, bag)
   const address = quote.needsAddress ? readAddress(form) : null
   if (typeof address === "string") return { error: address }

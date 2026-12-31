@@ -60,6 +60,21 @@ test("a cloud recording becomes one draft that only attendees can watch", async 
   assert.equal(await mayWatch(db, r, { email: "b@x.test" }), false)
 })
 
+test("a recording that can't be fetched doesn't hold up the others, and is given up after eight days", async () => {
+  const db = await freshDb(), { rt } = fakeRooms()
+  await classWithTicket(db)
+  const day = 86_400_000, now = Date.now()
+  for (const [id, age] of [["old", 9], ["bad1", 3], ["bad2", 2], ["good", 1]] as const) {
+    await run(db, `INSERT INTO recording (id, slug, title, class_id, rtk_id, video_status, created_at, updated_at) VALUES (?1,?1,?1,'c1',?1,'processing',?2,?2)`, id, new Date(now - age * day).toISOString())
+  }
+  const mp4 = new Uint8Array([0, 0, 0, 24, ...new TextEncoder().encode("ftypisom"), 0, 0, 0, 0]), files = new Map<string, Uint8Array>()
+  const bucket = { put: async (k: string, b: ReadableStream) => void files.set(k, new Uint8Array(await new Response(b).arrayBuffer())), get: async (k: string) => new Response(files.get(k)), delete: async (k: string) => void files.delete(k) } as unknown as Bucket
+  const rooms: Realtime = { ...rt, getRecording: async (id) => { if (id !== "good") throw new Error("not found"); return { id, status: "UPLOADED", download_url: "https://files.test/good.mp4" } } }
+  await assert.rejects(importRecordings(db, rooms, bucket, (async () => new Response(mp4)) as typeof fetch, now), /not found/)
+  const status = async (id: string) => (await one<{ video_status: string }>(db, `SELECT video_status FROM recording WHERE id = ?1`, id))?.video_status
+  assert.deepEqual(await Promise.all(["old", "bad1", "bad2", "good"].map(status)), ["error", "processing", "processing", "ready"])
+})
+
 test("an order is printed once, and never twice after a lost connection", async () => {
   const db = await freshDb()
   await db.batch([
