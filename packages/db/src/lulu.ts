@@ -14,6 +14,8 @@ export type Lulu = {
   cost(input: { items: { pod_package_id: string; quantity: number; page_count: number }[]; address: LuluAddress }): Promise<{ total: string; currency: string }>
   createJob(input: { externalId: string; email: string; address: LuluAddress; items: { title: string; quantity: number; pod_package_id: string; cover: string; interior: string }[] }): Promise<LuluJob>
   getJob(id: number): Promise<LuluJob>
+  /** The exact size, in points, of the cover file for a book. */
+  coverSize(podPackageId: string, pages: number): Promise<{ width: number; height: number }>
 }
 /** Lulu answered and said no, so nothing was ordered. Any other failure leaves that unknown. */
 export class LuluRefusal extends Error {}
@@ -43,6 +45,10 @@ export function luluClient(c: { key: string; secret: string; live: boolean; base
       line_items: i.items.map((x) => ({ title: x.title, quantity: x.quantity, printable_normalization: { pod_package_id: x.pod_package_id, cover: { source_url: x.cover }, interior: { source_url: x.interior } } })),
     }),
     getJob: (id) => call("GET", `/print-jobs/${id}/`),
+    async coverSize(podPackageId, pages) {
+      const r = await call<{ width: string | number; height: string | number }>("POST", "/cover-dimensions/", { pod_package_id: podPackageId, interior_page_count: pages, unit: "pt" })
+      return { width: Number(r.width), height: Number(r.height) }
+    },
   }
 }
 

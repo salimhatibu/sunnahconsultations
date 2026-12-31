@@ -2,8 +2,8 @@ import AxeBuilder from "@axe-core/playwright"
 import { expect, test } from "@playwright/test"
 
 // Automated WCAG 2.2 AA rules. They catch contrast, labels, roles and small targets, not everything a person would.
-const WEB = ["/", "/classes", "/classes/repelling-discord", "/recordings", "/recordings/rebuilding-trust-after-conflict", "/books", "/books/the-marriage-journal", "/about", "/counselling", "/bag", "/account/sign-in", "/privacy"]
-const ADMIN = ["/", "/bookings", "/availability", "/classes", "/classes/new", "/recordings", "/recordings/new", "/books", "/books/new", "/orders", "/earnings", "/subscribers", "/subscribers/compose", "/emails", "/faqs", "/settings"]
+const WEB = ["/", "/classes", "/classes/repelling-discord", "/recordings", "/recordings/rebuilding-trust-after-conflict", "/books", "/books/the-marriage-journal", "/duroos", "/about", "/counselling", "/bag", "/account/sign-in", "/account/sign-up", "/privacy"]
+const ADMIN = ["/", "/bookings", "/availability", "/classes", "/classes/new", "/recordings", "/recordings/new", "/books", "/books/new", "/orders", "/promotions", "/reviews", "/earnings", "/subscribers", "/subscribers/compose", "/emails", "/faqs", "/settings"]
 for (const [site, base, paths] of [["site", "http://localhost:3000", WEB], ["admin", "http://localhost:3001", ADMIN]] as const)
   for (const path of paths)
     test(`accessibility rules: ${site} ${path}`, async ({ browser }) => {

@@ -3,27 +3,31 @@ import { getCart, listZones, ownedBook, shippingFor, type Address, type CartLine
 import { all, iso, isUniqueError, one, run, type D1 } from "./client.ts"
 import type { Customer } from "./customers.ts"
 import { emailInsert } from "./email.ts"
+import { bagCode, offerFor, type Offer } from "./promotions.ts"
 import { getSettings } from "./settings.ts"
 import { getPayment, markPaid, payRefundDue, startPayment, type Payment, type Site } from "./payments.ts"
 import type { Stripe } from "./stripe.ts"
 
 export type Order = {
   id: string; number: number; payment_id: string; customer_id: string; email: string; name: string; subtotal: number; shipping: number; total: number
-  status: "paid" | "partially_refunded" | "refunded"; fulfilment: "none" | "unfulfilled" | "printing" | "shipped" | "delivered" | "cancelled"
+  discount: number; promotion_code: string | null; status: "paid" | "partially_refunded" | "refunded"; fulfilment: "none" | "unfulfilled" | "printing" | "shipped" | "delivered" | "cancelled"
   address: string | null; carrier: string | null; tracking: string | null; shipped_at: string | null; created_at: string
 }
 export type OrderItem = { order_id: string; book_id: string; format: Format; title: string; unit_price: number; quantity: number; supply: "stock" | "lulu" | null; short: number; revoked_at: string | null }
-type Snapshot = { cartId: string; items: { bookId: string; format: Format; title: string; unit: number; quantity: number; supply: string | null }[]; subtotal: number; shipping: number; address: Address | null }
+type Snapshot = { cartId: string; items: { bookId: string; format: Format; title: string; unit: number; quantity: number; supply: string | null }[]; subtotal: number; discount?: number; code?: string | null; shipping: number; address: Address | null }
 
 export class CheckoutError extends Error {}
 
-export type Quote = { lines: CartLine[]; subtotal: number; shipping: number | null; total: number | null; needsAddress: boolean }
+export type Quote = { lines: CartLine[]; subtotal: number; discount: number; offer: Offer | null; shipping: number | null; total: number | null; needsAddress: boolean }
 export async function quoteCart(db: D1, cartId: string | undefined, country?: string): Promise<Quote> {
   const lines = await getCart(db, cartId)
   const printed = lines.filter((l) => l.format === "print").reduce((n, l) => n + l.quantity, 0)
   const subtotal = lines.reduce((n, l) => n + l.total, 0)
-  const shipping = printed === 0 ? 0 : country ? shippingFor(await listZones(db), country, printed) : null
-  return { lines, subtotal, shipping, total: shipping === null ? null : subtotal + shipping, needsAddress: printed > 0 }
+  const delivery = printed === 0 ? 0 : country ? shippingFor(await listZones(db), country, printed) : null
+  const offer = cartId ? await offerFor(db, await bagCode(db, cartId), subtotal, delivery) : null
+  const shipping = offer?.freeShipping && delivery !== null ? 0 : delivery
+  const discount = offer?.discount ?? 0
+  return { lines, subtotal, discount, offer, shipping, total: shipping === null ? null : subtotal - discount + shipping, needsAddress: printed > 0 }
 }
 
 /** Freezes the bag into a payment. `expected` is the total the buyer saw; if prices moved, they are told instead of charged. */
@@ -38,9 +42,22 @@ export async function checkoutBooks(db: D1, stripe: Stripe, input: { cartId: str
   if (quote.needsAddress && !input.address) throw new CheckoutError("Please enter a delivery address.")
   if (quote.total === null) throw new CheckoutError("We can’t deliver printed copies to that country yet.")
   if (quote.total !== input.expected) throw new CheckoutError("A price in your bag has changed. Please check the new total.")
-  if (quote.total <= 0) throw new CheckoutError("This bag has nothing to pay for.")
+  if (quote.total <= 0) {
+    // A discount took the whole price off an online book: it is given without a payment.
+    if (!quote.offer || quote.needsAddress) throw new CheckoutError("This bag has nothing to pay for. Please contact us to arrange it.")
+    const at = iso()
+    await db.batch([
+      ...quote.lines.flatMap((l) => [
+        db.prepare(`INSERT OR IGNORE INTO book_grant (customer_id, book_id, promotion_code, created_at) VALUES (?1,?2,?3,?4)`).bind(input.customer.id, l.book.id, quote.offer?.code, at),
+        db.prepare(`DELETE FROM cart_item WHERE cart_id = ?1 AND book_id = ?2 AND format = ?3`).bind(input.cartId, l.book.id, l.format),
+      ]),
+      db.prepare(`UPDATE promotion SET used_count = used_count + 1 WHERE code = ?1`).bind(quote.offer.code),
+      db.prepare(`UPDATE cart SET promotion_code = NULL WHERE id = ?1`).bind(input.cartId),
+    ])
+    return { free: true as const }
+  }
   const snapshot: Snapshot = {
-    cartId: input.cartId, subtotal: quote.subtotal, shipping: quote.shipping ?? 0, address: quote.needsAddress ? input.address : null,
+    cartId: input.cartId, subtotal: quote.subtotal, discount: quote.discount, code: quote.offer?.code ?? null, shipping: quote.shipping ?? 0, address: quote.needsAddress ? input.address : null,
     items: quote.lines.map((l) => ({ bookId: l.book.id, format: l.format, title: l.book.title, unit: l.unit, quantity: l.quantity, supply: l.format === "print" ? l.book.print_supply : null })),
   }
   // The same bag sent again, after a declined card or from a second tab, keeps its one payment, so it can't be charged twice.
@@ -48,9 +65,9 @@ export async function checkoutBooks(db: D1, stripe: Stripe, input: { cartId: str
     input.cartId, input.customer.id, quote.total, JSON.stringify(snapshot))
   if (earlier) {
     const intent = await stripe.getIntent(earlier.intent_id)
-    if (intent.status !== "canceled" && intent.client_secret) return { paymentId: earlier.id, clientSecret: intent.client_secret }
+    if (intent.status !== "canceled" && intent.client_secret) return { free: false as const, paymentId: earlier.id, clientSecret: intent.client_secret }
   }
-  return startPayment(db, stripe, { purpose: "books", refId: input.cartId, amount: quote.total, email: input.customer.email, name: input.customer.name, customerId: input.customer.id, description: "Sunnah Consultations bookshop", snapshot })
+  return { free: false as const, ...(await startPayment(db, stripe, { purpose: "books", refId: input.cartId, amount: quote.total, email: input.customer.email, name: input.customer.name, customerId: input.customer.id, description: "Sunnah Consultations bookshop", snapshot })) }
 }
 
 /** Turns a paid bag into an order. The order's unique payment id makes a second attempt fail as a whole. */
@@ -65,11 +82,12 @@ export async function fulfilBooks(db: D1, payment: Payment, site: Site): Promise
     if (i.format === "digital" && (await one(db, `SELECT 1 AS x FROM order_item oi JOIN customer_order o ON o.id = oi.order_id WHERE o.customer_id = ?1 AND oi.book_id = ?2 AND oi.format = 'digital' AND oi.revoked_at IS NULL`, payment.customer_id, i.bookId))) owned.push(i)
   }
   const statements = [
-    db.prepare(`INSERT INTO customer_order (id, number, payment_id, customer_id, email, name, subtotal, shipping, total, fulfilment, address, created_at)
-       SELECT ?1, COALESCE(MAX(number), 1000) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11 FROM customer_order`)
-      .bind(id, payment.id, payment.customer_id, payment.email, payment.name, s.subtotal, s.shipping, payment.amount, printed ? "unfulfilled" : "none", s.address ? JSON.stringify(s.address) : null, iso()),
+    db.prepare(`INSERT INTO customer_order (id, number, payment_id, customer_id, email, name, subtotal, shipping, total, fulfilment, address, created_at, discount, promotion_code)
+       SELECT ?1, COALESCE(MAX(number), 1000) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13 FROM customer_order`)
+      .bind(id, payment.id, payment.customer_id, payment.email, payment.name, s.subtotal, s.shipping, payment.amount, printed ? "unfulfilled" : "none", s.address ? JSON.stringify(s.address) : null, iso(), s.discount ?? 0, s.code ?? null),
     markPaid(db, payment.id),
   ]
+  if (s.code) statements.push(db.prepare(`UPDATE promotion SET used_count = used_count + 1 WHERE code = ?1`).bind(s.code))
   for (const i of s.items) {
     // An online book the customer already has, paid for again from another device, is recorded as refunded.
     statements.push(db.prepare(`INSERT INTO order_item (order_id, book_id, format, title, unit_price, quantity, supply, short, revoked_at)
@@ -79,14 +97,14 @@ export async function fulfilBooks(db: D1, payment: Payment, site: Site): Promise
     if (i.supply === "stock") statements.push(db.prepare(`UPDATE book SET stock = MAX(0, stock - ?2) WHERE id = ?1`).bind(i.bookId, i.quantity))
     statements.push(db.prepare(`DELETE FROM cart_item WHERE cart_id = ?1 AND book_id = ?2 AND format = ?3`).bind(s.cartId, i.bookId, i.format))
   }
-  statements.push(db.prepare(`UPDATE payment SET refund_due = refund_due + (SELECT COALESCE(SUM(unit_price * quantity), 0) FROM order_item WHERE order_id = ?2 AND revoked_at IS NOT NULL),
+  statements.push(db.prepare(`UPDATE payment SET refund_due = refund_due + (SELECT COALESCE(CAST(ROUND(SUM(i.unit_price * i.quantity) * 1.0 * (o.subtotal - o.discount) / MAX(o.subtotal, 1)) AS INTEGER), 0) FROM order_item i JOIN customer_order o ON o.id = i.order_id WHERE i.order_id = ?2 AND i.revoked_at IS NOT NULL),
      refund_reason = CASE WHEN EXISTS (SELECT 1 FROM order_item WHERE order_id = ?2 AND revoked_at IS NOT NULL) THEN 'Already owned' ELSE refund_reason END WHERE id = ?1`).bind(payment.id, id))
   statements.push(emailInsert(db, {
     to: payment.email, kind: "order", subject: digital ? "Your book is ready to read" : "Thank you for your order", dedupeKey: `order:${payment.id}`,
     content: {
       heading: digital ? "Your book is ready." : "Thank you for your order.",
-      paragraphs: [`Assalamu alaykum ${payment.name},`, ...(digital ? ["You can read your book on our website whenever you are signed in. Downloads aren’t available."] : []), ...(printed ? ["We’ll email you again when your printed copy is on its way."] : []), ...owned.map((i) => `You already had “${i.title}” to read online, so we’re refunding ${gbp(i.unit * i.quantity)}.`)],
-      rows: [...s.items.map((i): [string, string] => [`${i.title} (${i.format === "digital" ? "read online" : `printed × ${i.quantity}`})`, gbp(i.unit * i.quantity)]), ...(printed ? [["Delivery", gbp(s.shipping)] as [string, string]] : []), ["Total", gbp(payment.amount)]],
+      paragraphs: [`Assalamu alaykum ${payment.name},`, ...(digital ? ["You can read your book on our website whenever you are signed in. Downloads aren’t available."] : []), ...(printed ? ["We’ll email you again when your printed copy is on its way."] : []), ...owned.map((i) => `You already had “${i.title}” to read online, so we’re refunding ${gbp(Math.round((i.unit * i.quantity * (s.subtotal - (s.discount ?? 0))) / s.subtotal))}.`)],
+      rows: [...s.items.map((i): [string, string] => [`${i.title} (${i.format === "digital" ? "read online" : `printed × ${i.quantity}`})`, gbp(i.unit * i.quantity)]), ...(s.discount ? [[`Discount (${s.code})`, `−${gbp(s.discount)}`] as [string, string]] : []), ...(printed ? [["Delivery", gbp(s.shipping)] as [string, string]] : []), ["Total", gbp(payment.amount)]],
       action: digital ? { label: "Read your book", url: `${site.url}/account` } : { label: "View your order", url: `${site.url}/account/orders` },
     },
   }))
@@ -123,7 +141,7 @@ export async function refundOrder(db: D1, stripe: Stripe, orderId: string, lines
     const at = iso()
     // The amount is added only for lines this call revoked, so pressing the button twice cannot refund a line twice.
     const changed = await db.batch(lines.flatMap((l) => [
-      db.prepare(`UPDATE payment SET refund_reason = ?4, refund_due = MIN(amount, refund_due + COALESCE((SELECT unit_price * quantity FROM order_item WHERE order_id = ?1 AND book_id = ?2 AND format = ?3 AND revoked_at IS NULL), 0)) WHERE id = ?5`).bind(orderId, l.bookId, l.format, reason, payment.id),
+      db.prepare(`UPDATE payment SET refund_reason = ?4, refund_due = MIN(amount, refund_due + COALESCE((SELECT CAST(ROUND(i.unit_price * i.quantity * 1.0 * (o.subtotal - o.discount) / MAX(o.subtotal, 1)) AS INTEGER) FROM order_item i JOIN customer_order o ON o.id = i.order_id WHERE i.order_id = ?1 AND i.book_id = ?2 AND i.format = ?3 AND i.revoked_at IS NULL), 0)) WHERE id = ?5`).bind(orderId, l.bookId, l.format, reason, payment.id),
       db.prepare(`UPDATE order_item SET revoked_at = ?4 WHERE order_id = ?1 AND book_id = ?2 AND format = ?3 AND revoked_at IS NULL`).bind(orderId, l.bookId, l.format, at),
     ]))
     if (!changed.some((r, i) => i % 2 === 1 && r.meta.changes)) return false

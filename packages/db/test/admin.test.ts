@@ -48,7 +48,7 @@ test("nothing is published without what a customer would need", async () => {
   await sc.saveBook(db, id, { ...book, pdf_key: "books/x.pdf" }, true)
   await sc.archive(db, "book", id, true)
   assert.equal((await sc.listBooks(db)).length, 0)
-  await assert.rejects(sc.saveRecording(db, null, { title: "R", description: "", category: "", thumb_key: null, visibility: "public", class_id: null, in_library: true, chapters: [] }, true), /Upload the video/)
+  await assert.rejects(sc.saveRecording(db, null, { title: "R", description: "", category: "", thumb_key: null, visibility: "public", class_id: null, in_library: true, chapters: [] }, true), /Upload the recording/)
 })
 
 test("a newsletter can't be edited once sending has begun", async () => {

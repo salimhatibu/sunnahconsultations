@@ -62,6 +62,22 @@ export async function sendStarted(db: D1, site: Site): Promise<number> {
   return people.length
 }
 
+/** Three days after a book was bought or posted, asks what they thought of it. */
+export async function sendReviewRequests(db: D1, site: Site, now = Date.now()): Promise<number> {
+  const due = iso(now - 3 * 86_400_000), old = iso(now - 30 * 86_400_000)
+  const rows = await all<{ id: string; email: string; name: string; title: string; slug: string }>(db,
+    `SELECT o.id, o.email, o.name, b.title, b.slug FROM customer_order o JOIN order_item i ON i.order_id = o.id AND i.revoked_at IS NULL JOIN book b ON b.id = i.book_id AND b.status = 'published'
+      WHERE o.status <> 'refunded' AND CASE WHEN i.format = 'digital' THEN o.created_at ELSE o.shipped_at END BETWEEN ?1 AND ?2
+        AND NOT EXISTS (SELECT 1 FROM review r WHERE r.book_id = b.id AND r.customer_id = o.customer_id)
+        AND NOT EXISTS (SELECT 1 FROM email_log e WHERE e.dedupe_key = 'review-request:' || o.id) ORDER BY o.created_at LIMIT 100`, old, due)
+  const orders = new Map<string, typeof rows>()
+  for (const r of rows) orders.set(r.id, [...(orders.get(r.id) ?? []), r])
+  for (const [id, books] of orders) {
+    await emailInsert(db, { to: books[0].email, kind: "review", subject: "What did you think of your book?", dedupeKey: `review-request:${id}`, content: { heading: "What did you think?", paragraphs: [`Assalamu alaykum ${books[0].name},`, "If you have a moment, a short review helps other readers.", ...books.map((b) => `${b.title}: ${site.url}/books/${b.slug}#reviews`)], action: { label: "Write a review", url: `${site.url}/books/${books[0].slug}#reviews` } } }).run()
+  }
+  return orders.size
+}
+
 export type JobReport = Record<string, unknown>
 
 /** Everything that runs on the clock. One failing job is reported and never stops the others. */
@@ -74,6 +90,7 @@ export async function runJobs(db: D1, deps: { stripe: Stripe | null; email: Emai
     started: () => sendStarted(db, deps.site),
     announcements: () => announceClasses(db, deps.site),
     campaigns: () => runCampaigns(db, deps.site),
+    reviews: () => sendReviewRequests(db, deps.site),
     limits: () => pruneLimits(db),
     ...deps.extra,
     emails: () => flushEmails(db, deps.email, 200),

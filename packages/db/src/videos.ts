@@ -7,15 +7,22 @@ export type Bucket = {
 }
 export const VIDEO_PREFIX = "videos/"
 export const VIDEO_LIMIT = 5 * 1024 ** 3
-const TYPES = { mp4: "video/mp4", webm: "video/webm" } as const
+const TYPES = { mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg", m4a: "audio/mp4" } as const
 export type VideoKind = keyof typeof TYPES
 export const newVideoKey = (kind: VideoKind) => `${VIDEO_PREFIX}${crypto.randomUUID()}.${kind}`
-export const isVideoKey = (key: string) => /^videos\/[0-9a-f-]{36}\.(mp4|webm)$/.test(key)
+export const isVideoKey = (key: string) => /^videos\/[0-9a-f-]{36}\.(mp4|webm|mp3|m4a)$/.test(key)
+/** Audio is played in the listening room; anything else in the video player. */
+export const isAudioKey = (key: string | null | undefined) => /\.(mp3|m4a)$/.test(key ?? "")
 
-/** What a video really is, from its first bytes. QuickTime files are left out: many browsers can't play them. */
-export function videoKind(b: Uint8Array): VideoKind | null {
+/**
+ * What a recording really is, from its first bytes. QuickTime files are left out: many browsers can't play them.
+ * `audio` says the file was offered as sound, which an M4A's bytes don't always show.
+ */
+export function videoKind(b: Uint8Array, audio = false): VideoKind | null {
   const text = (from: number, to: number) => String.fromCharCode(...b.slice(from, to))
-  if (text(4, 8) === "ftyp") return text(8, 12) === "qt  " ? null : "mp4"
+  if (text(4, 8) === "ftyp") return text(8, 12) === "qt  " ? null : audio || /^M4[AB] $/.test(text(8, 12)) ? "m4a" : "mp4"
+  // MP3: a tag, or a frame that starts straight away.
+  if (text(0, 3) === "ID3" || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && (b[1] & 0x06) === 0x02)) return "mp3"
   return b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 ? "webm" : null
 }
 
@@ -37,7 +44,7 @@ export async function videoResponse(request: Request, bucket: Bucket, key: strin
   const head = await bucket.head(key)
   if (!head) return Response.json({ error: "This video isn’t available right now." }, { status: 404, headers: { "cache-control": "no-store" } })
   const base = {
-    "content-type": TYPES[key.endsWith(".webm") ? "webm" : "mp4"], "accept-ranges": "bytes", etag: head.httpEtag, "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
+    "content-type": TYPES[key.slice(key.lastIndexOf(".") + 1) as VideoKind] ?? "video/mp4", "accept-ranges": "bytes", etag: head.httpEtag, "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
     "x-robots-tag": "noindex", "cross-origin-resource-policy": "same-origin", "content-disposition": "inline",
   }
   const same = request.headers.get("if-range")
@@ -51,5 +58,5 @@ export async function videoResponse(request: Request, bucket: Bucket, key: strin
 /** Only this site's own player may ask for a video. Pasting the address elsewhere shows nothing. */
 export const fromPlayer = (request: Request) => {
   const site = request.headers.get("sec-fetch-site"), dest = request.headers.get("sec-fetch-dest")
-  return (!site || site === "same-origin") && (!dest || dest === "video" || dest === "empty")
+  return (!site || site === "same-origin") && (!dest || dest === "video" || dest === "audio" || dest === "empty")
 }

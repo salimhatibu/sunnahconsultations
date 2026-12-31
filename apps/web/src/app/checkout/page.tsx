@@ -23,7 +23,7 @@ export default async function Checkout() {
   return (
     <Page back={["/bag", "Back to your bag"]}>
       {owned ? <p className="note">You already own “{owned.title}” to read online. Please remove it from your bag.</p> : null}
-      <CheckoutForm config={payConfig()} siteKey={process.env.TURNSTILE_SITE_KEY ?? ""} customer={me ? { name: me.name, email: me.email } : null} subtotal={q.subtotal} needsAddress={q.needsAddress} hasDigital={q.lines.some((l) => l.format === "digital")} items={covers} countries={COUNTRIES} />
+      <CheckoutForm config={payConfig()} siteKey={process.env.TURNSTILE_SITE_KEY ?? ""} customer={me ? { name: me.name, email: me.email } : null} subtotal={q.subtotal} initialDiscount={q.discount} code={q.offer?.code.startsWith("AUTO-") ? q.offer.description : q.offer?.code ?? null} needsAddress={q.needsAddress} hasDigital={q.lines.some((l) => l.format === "digital")} items={covers} countries={COUNTRIES} />
     </Page>
   )
 }

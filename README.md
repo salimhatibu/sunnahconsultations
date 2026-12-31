@@ -14,9 +14,10 @@ Private marital counselling, live classes, recordings and books, hosted on Cloud
 
 - **Counselling:** pick a time, pay, and get a private video call once it is confirmed. Declined requests are refunded in full.
 - **Live classes:** free or paid, with seat limits, reminders, a live room with chat and questions, and recording.
-- **Recordings:** public, unlisted or for attendees only.
+- **Recordings:** class recordings (public, unlisted or for attendees only), and Duroos: free lessons and series, with a listening room for audio. Listening to any recording needs a free account.
 - **Bookshop:** read online in a protected reader, or order a printed copy.
-- **Admin:** bookings, classes, recordings, books, orders, earnings with CSV and PDF reports, subscribers and newsletters.
+- **Reviews and offers:** book reviews that appear once approved, discount codes and links, and automatic offers. A book priced at £0 opens for any account without payment.
+- **Admin:** bookings, classes, recordings, books, orders, promotions, reviews, earnings with CSV and PDF reports, subscribers and newsletters.
 
 ## Layout
 

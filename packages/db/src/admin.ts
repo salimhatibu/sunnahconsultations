@@ -79,7 +79,7 @@ export const archive = (db: D1, table: "book" | "recording", id: string, away: b
 export class SaveError extends Error {}
 
 /** Creates or updates one row. Column names come from this file only, never from a form. */
-async function save(db: D1, table: "book" | "live_class" | "recording", prefix: string, id: string | null, title: string, values: Record<string, unknown>): Promise<string> {
+async function save(db: D1, table: "book" | "live_class" | "recording" | "series", prefix: string, id: string | null, title: string, values: Record<string, unknown>): Promise<string> {
   const cols = Object.keys(values), at = iso()
   if (id) {
     if (!(await run(db, `UPDATE ${table} SET ${cols.map((c, i) => `${c} = ?${i + 2}`).join(", ")}, updated_at = ?${cols.length + 2} WHERE id = ?1`, id, ...Object.values(values), at))) throw new SaveError("That item no longer exists.")
@@ -100,10 +100,10 @@ export async function saveBook(db: D1, id: string | null, b: BookInput, publish:
   if (!b.title) throw new SaveError("Please enter a title.")
   if (publish) {
     if (!b.digital && !b.print) throw new SaveError("Choose at least one way to sell this book.")
-    if (b.digital && !b.digital_price) throw new SaveError("Set a price for reading online.")
+    if (b.digital && b.digital_price === null) throw new SaveError("Set a price for reading online. Enter 0 to make it free.")
     if (b.digital && !b.pdf_key) throw new SaveError("Upload the PDF before publishing.")
-    if (b.print && !b.print_price) throw new SaveError("Set a price for the printed copy.")
-    if (b.print && b.print_supply === "lulu" && !(b.lulu_package_id && b.lulu_cover_key && b.lulu_interior_key && b.pages)) throw new SaveError("Lulu needs a package code, the number of pages, a cover file and an inside file.")
+    if (b.print && b.print_price === null) throw new SaveError("Set a price for the printed copy.")
+    if (b.print && b.print_supply === "lulu" && !(b.lulu_package_id && b.lulu_cover_key && b.lulu_interior_key && b.pages)) throw new SaveError("Lulu needs the print cover and the print pages.")
   }
   const { digital, print, ...rest } = b
   return save(db, "book", "book", id, b.title, { ...rest, description: sanitizeHtml(b.description), digital_enabled: digital ? 1 : 0, print_enabled: print ? 1 : 0, status: publish ? "published" : "draft", ...(publish ? { archived_at: null, is_sample: 0 } : {}) })
@@ -126,12 +126,15 @@ export async function saveClass(db: D1, id: string | null, c: ClassInput, mode: 
   return saved
 }
 
-export type RecordingInput = Pick<Recording, "title" | "description" | "category" | "thumb_key" | "visibility" | "class_id"> & { in_library: boolean; chapters: Chapter[] }
+export type RecordingInput = Pick<Recording, "title" | "description" | "category" | "thumb_key" | "visibility" | "class_id"> & Partial<Pick<Recording, "section" | "series_id" | "episode" | "speaker">> & { in_library: boolean; chapters: Chapter[] }
 export async function saveRecording(db: D1, id: string | null, r: RecordingInput, publish: boolean): Promise<string> {
   if (!r.title) throw new SaveError("Please enter a title.")
+  // A Duroos lesson is free to everyone and belongs to no class. A class recording belongs to no series.
+  if (r.section === "duroos") r = { ...r, visibility: "public", class_id: null, in_library: true }
+  else if (r.section === "class") r = { ...r, series_id: null, episode: null }
   if (publish) {
     const now = id ? await getRecording(db, id) : null
-    if (!now?.video_key) throw new SaveError("Upload the video before publishing.")
+    if (!now?.video_key) throw new SaveError("Upload the recording before publishing.")
     if (r.visibility === "attendees" && !r.class_id) throw new SaveError("Choose which class’s attendees can watch.")
   }
   const { chapters, in_library, ...rest } = r
@@ -139,6 +142,12 @@ export async function saveRecording(db: D1, id: string | null, r: RecordingInput
   if (publish) await run(db, `UPDATE recording SET published_at = COALESCE(published_at, ?2) WHERE id = ?1`, saved, iso())
   await db.batch([db.prepare(`DELETE FROM recording_chapter WHERE recording_id = ?1`).bind(saved), ...chapters.map((c) => db.prepare(`INSERT OR REPLACE INTO recording_chapter VALUES (?1, ?2, ?3)`).bind(saved, c.start_s, c.title))])
   return saved
+}
+
+export type SeriesInput = { title: string; description: string; cover_key: string | null }
+export async function saveSeries(db: D1, id: string | null, s: SeriesInput): Promise<string> {
+  if (!s.title) throw new SaveError("Please give the series a name.")
+  return save(db, "series", "ser", id, s.title, s)
 }
 
 export type CampaignInput = { subject: string; preview: string; body_html: string }

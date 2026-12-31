@@ -3,7 +3,7 @@ import { db, env, fromHere, requireAdmin } from "@/lib/server"
 
 const bad = (error: string, status = 400) => Response.json({ error }, { status })
 const PART = 10 * 1024 * 1024
-const WRONG = "This isn’t an MP4 or WebM video. If it came from an iPhone or a Mac, export it as MP4 first."
+const WRONG = "This isn’t an MP4, WebM, MP3 or M4A file. If it is a video from an iPhone or a Mac, export it as MP4 first."
 async function target(request: Request) {
   await requireAdmin()
   const q = new URL(request.url).searchParams, key = q.get("key") ?? "", upload = q.get("upload") ?? ""
@@ -20,10 +20,10 @@ export async function GET(request: Request) {
 /** Starts an upload. The video then arrives in parts, because one request can't carry a whole class. */
 export async function POST(request: Request) {
   await requireAdmin()
-  const b = fromHere(request) ? ((await request.json().catch(() => null)) as { id?: string; size?: number; start?: number[] } | null) : null
+  const b = fromHere(request) ? ((await request.json().catch(() => null)) as { id?: string; size?: number; start?: number[]; audio?: boolean } | null) : null
   if (!b?.size || !b.id || !(await getRecording(await db(), b.id))) return bad("Save the recording first.")
   if (b.size > VIDEO_LIMIT) return bad("That file is too large. The limit is 5 GB.", 413)
-  const kind = Array.isArray(b.start) ? videoKind(Uint8Array.from(b.start.slice(0, 16))) : null
+  const kind = Array.isArray(b.start) ? videoKind(Uint8Array.from(b.start.slice(0, 16)), b.audio === true) : null
   if (!kind) return bad(WRONG)
   const key = newVideoKey(kind)
   return Response.json({ key, uploadId: (await (await env()).LIBRARY.createMultipartUpload(key)).uploadId })
@@ -44,7 +44,7 @@ export async function PATCH(request: Request) {
   if (done.size > VIDEO_LIMIT || !start || !videoKind(new Uint8Array(await start.arrayBuffer()))) { await store.delete(t.key); return bad(WRONG) }
   const seconds = Number.isFinite(b.seconds) && Number(b.seconds) > 0 ? Math.round(Number(b.seconds)) : null
   if (!(await setVideo(d, store as unknown as Bucket, t.id, t.key, seconds))) { await store.delete(t.key); return bad("Save the recording first.") }
-  await audit(d, who, "uploaded a video", (await getRecording(d, t.id))?.title)
+  await audit(d, who, "uploaded a recording", (await getRecording(d, t.id))?.title)
   return Response.json({ ok: true })
 }
 /** Throws away an upload that was stopped. */

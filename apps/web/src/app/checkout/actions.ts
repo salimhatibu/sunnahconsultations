@@ -3,7 +3,7 @@ import { CheckoutError, checkoutBooks, createCustomer, createSession, customerBy
 import { cleanEmail, cleanText, isCountry } from "@sc/shared"
 import { bagId, db, getCustomer, NO_CARDS, refused, sendSoon, setSession, site, stripe } from "@/lib/server"
 
-export type Begin = { error: string; signIn?: boolean } | { clientSecret: string; paymentId: string; email: string }
+export type Begin = { error: string; signIn?: boolean } | { free: true } | { free: false; clientSecret: string; paymentId: string; email: string }
 
 function readAddress(form: FormData): Address | string {
   const f = (k: string, n = 120) => cleanText(form.get(k), n)
@@ -13,9 +13,9 @@ function readAddress(form: FormData): Address | string {
   if (a.phone.replace(/\D/g, "").length < 7) return "Please enter a phone number for the delivery."
   return a
 }
-export async function deliveryQuote(country: string): Promise<{ shipping: number | null; total: number | null }> {
+export async function deliveryQuote(country: string): Promise<{ shipping: number | null; discount: number; total: number | null }> {
   const q = await quoteCart(await db(), await bagId(), isCountry(country) ? country : "")
-  return { shipping: q.shipping, total: q.total }
+  return { shipping: q.shipping, discount: q.discount, total: q.total }
 }
 
 export async function beginCheckout(form: FormData): Promise<Begin> {
@@ -47,7 +47,7 @@ export async function beginCheckout(form: FormData): Promise<Begin> {
   }
   try {
     const started = await checkoutBooks(d, s, { cartId: bag, customer: me, address, expected: Number(form.get("expected")) })
-    return { ...started, email: me.email }
+    return started.free ? started : { ...started, email: me.email }
   } catch (error) {
     if (error instanceof CheckoutError) return { error: error.message }
     console.error(JSON.stringify({ message: "checkout failed", error: String(error) }))

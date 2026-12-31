@@ -1,14 +1,15 @@
 "use server"
 import {
   archive, campaignContent, cancelClass, clearPrintJob, closeBooking, completeBooking, confirmBooking, endClass, getBooking, getClass, joinCall, luluFrom, markQuestion, markShipped,
-  payRefundDue, quotePrint, queueEmail, realtimeFrom, refundOrder, removeRegistration, run, saveBook, saveCampaign, saveClass, SaveError, saveRecording, saveSettings, sendToLulu, startClass, startClassRecording, stopClassRecording, unsubscribe,
+  deleteSeries, deletePromotion, deleteReview, savePromotion, setReviewStatus, listAllSeries, payRefundDue, quotePrint, queueEmail, realtimeFrom, refundOrder, removeRegistration, run, saveBook, saveCampaign, saveClass, SaveError, saveRecording, saveSeries, saveSettings, sendToLulu, startClass, startClassRecording, stopClassRecording, unsubscribe,
   one, type Format, type Subscriber,
 } from "@sc/db"
+import { luluPackage } from "@sc/shared/print.ts"
 import { cleanEmail, cleanLines, cleanText, gbp, isCountry, newId, parseDuration, parseGbp, renderEmail, safeHref, zonedToUtc } from "@sc/shared"
 import type { FormState } from "@sc/ui/form"
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
-import { act, db, emailLive, field, key, requireAdmin, site, stripe } from "@/lib/server"
+import { act, db, emailLive, env, field, key, requireAdmin, site, stripe } from "@/lib/server"
 
 type Act = (state: FormState, form: FormData) => Promise<FormState>
 const text = (f: FormData, name: string, max = 200) => cleanText(f.get(name), max)
@@ -151,7 +152,11 @@ export const recordingAction: Act = async (_, f) => {
       return at === null || !m ? fail(`Please write each chapter like “04:20 Recognising hurt”. This line isn’t clear: “${line.slice(0, 60)}”`) : { start_s: at, title: m[2].slice(0, 120) }
     })
     const v = field(f, "visibility")
-    id = await saveRecording(d, id || null, { title: text(f, "title", 120), description: cleanLines(f.get("description"), 4000), category: text(f, "category", 60), thumb_key: key(f, "thumb", "uploads/"), visibility: v === "unlisted" || v === "attendees" ? v : "public", class_id: field(f, "class") || null, in_library: on(f, "library"), chapters }, mode === "publish")
+    const section = field(f, "section") === "duroos" ? "duroos" as const : "class" as const
+    const newSeries = section === "duroos" ? text(f, "new_series", 120) : ""
+    // Saving the form again must not start the same series twice.
+    const series_id = newSeries ? (await listAllSeries(d)).find((s) => s.title.toLowerCase() === newSeries.toLowerCase())?.id ?? await saveSeries(d, null, { title: newSeries, description: "", cover_key: null }) : field(f, "series") || null
+    id = await saveRecording(d, id || null, { section, series_id, episode: section === "duroos" ? whole(f, "episode", "The episode number", 1, 10000) : null, speaker: text(f, "speaker", 80), title: text(f, "title", 120), description: cleanLines(f.get("description"), 4000), category: text(f, "category", 60), thumb_key: key(f, "thumb", "uploads/"), visibility: v === "unlisted" || v === "attendees" ? v : "public", class_id: field(f, "class") || null, in_library: on(f, "library"), chapters }, mode === "publish")
     return mode === "publish" ? "Published." : "Draft saved."
   })
   revalidatePath("/recordings", "layout")
@@ -159,17 +164,44 @@ export const recordingAction: Act = async (_, f) => {
   return r
 }
 
+export const seriesAction: Act = async (_, f) => {
+  const id = field(f, "id"), remove = field(f, "mode") === "delete"
+  const r = await act(remove ? "series: delete" : "series: save", text(f, "title", 120), async (d) => {
+    if (remove) { await deleteSeries(d, id); return "Series deleted. Its lessons are kept as single lessons." }
+    await saveSeries(d, id || null, { title: text(f, "title", 120), description: cleanLines(f.get("description"), 2000), cover_key: key(f, "cover", "uploads/") })
+    return "Series saved."
+  })
+  revalidatePath("/recordings", "layout")
+  return r
+}
+
 /* ---- books ---- */
+/** The cover size Lulu wants for a book, or null when Lulu can't be asked. */
+export async function coverNeeded(code: string, pages: number): Promise<{ width: number; height: number } | null> {
+  await requireAdmin()
+  const lulu = luluFrom(process.env)
+  if (!lulu || !/^[0-9X.A-Z]{27,40}$/.test(code) || !Number.isInteger(pages)) return null
+  return lulu.coverSize(code, pages).then((s) => (s.width > 0 && s.height > 0 ? s : null)).catch(() => null)
+}
 export const bookAction: Act = async (_, f) => {
   let id = field(f, "id")
   const isNew = !id, mode = field(f, "mode")
   const r = await act(`book: ${mode}`, text(f, "title"), async (d) => {
     if (mode === "archive" || mode === "restore") { await archive(d, "book", id, mode === "archive"); return mode === "archive" ? "Archived. People who bought it can still read it." : "Moved to drafts." }
     const colour = text(f, "colour", 7)
+    // For Lulu the page count and the kind of book come from the print file itself.
+    const supply = field(f, "supply") === "lulu" ? "lulu" as const : "stock" as const
+    let pages = whole(f, "pages", "Pages", 1, 5000), lulu_package_id: string | null = null
+    const trim = field(f, "trim"), printed = supply === "lulu" ? whole(f, "print_pages", "Print pages", 1, 5000) : null
+    if (trim && printed) {
+      const made = luluPackage(trim, { color: field(f, "lulu_color"), binding: field(f, "lulu_binding"), paper: field(f, "lulu_paper"), finish: field(f, "lulu_finish") }, printed)
+      if ("error" in made) fail(made.error)
+      else { lulu_package_id = made.code; pages = printed }
+    }
     id = await saveBook(d, id || null, {
-      title: text(f, "title", 120), summary: text(f, "summary", 240), description: field(f, "description").slice(0, 40_000), pages: whole(f, "pages", "Pages", 1, 5000), cover_key: key(f, "cover", "uploads/"), cover_colour: /^#[0-9a-f]{6}$/i.test(colour) ? colour : "#691e32",
-      digital: on(f, "digital"), digital_price: price(f, "digital_price", "the reading price"), pdf_key: key(f, "pdf", "books/"), print: on(f, "print"), print_price: price(f, "print_price", "the printed price"), print_supply: field(f, "supply") === "lulu" ? "lulu" : "stock",
-      stock: whole(f, "stock", "Copies in stock", 0, 100_000) ?? 0, lulu_package_id: text(f, "package", 60) || null, lulu_cover_key: key(f, "lulu_cover", "books/"), lulu_interior_key: key(f, "lulu_interior", "books/"),
+      title: text(f, "title", 120), summary: text(f, "summary", 240), description: field(f, "description").slice(0, 40_000), pages, cover_key: key(f, "cover", "uploads/"), cover_colour: /^#[0-9a-f]{6}$/i.test(colour) ? colour : "#691e32",
+      digital: on(f, "digital"), digital_price: price(f, "digital_price", "the reading price"), pdf_key: key(f, "pdf", "books/"), print: on(f, "print"), print_price: price(f, "print_price", "the printed price"), print_supply: supply,
+      stock: whole(f, "stock", "Copies in stock", 0, 100_000) ?? 0, lulu_package_id, lulu_cover_key: key(f, "lulu_cover", "books/"), lulu_interior_key: key(f, "lulu_interior", "books/"),
     }, mode === "publish")
     return mode === "publish" ? "Published in the bookshop." : "Draft saved."
   })
@@ -285,5 +317,53 @@ export const zoneAction: Act = async (_, f) => {
     return `Saved. Delivery starts at ${gbp(first)}.`
   })
   revalidatePath("/settings")
+  return r
+}
+
+/* ---- reviews ---- */
+export const reviewAction: Act = async (_, f) => {
+  const id = field(f, "id"), what = field(f, "do")
+  const r = await act(`review: ${what}`, id, async (d) => {
+    if (what === "approve") { await setReviewStatus(d, id, "approved"); return "Approved. It is on the book’s page now." }
+    if (what === "reject") { await setReviewStatus(d, id, "rejected"); return "Hidden from the website." }
+    if (what === "delete") {
+      const photo = await deleteReview(d, id)
+      if (photo) await (await env()).MEDIA.delete(photo)
+      return "Deleted."
+    }
+    return fail("Unknown action.")
+  })
+  revalidatePath("/reviews")
+  return r
+}
+
+/* ---- promotions ---- */
+export const promotionAction: Act = async (_, f) => {
+  const id = field(f, "id"), what = field(f, "do")
+  const r = await act(`promotion: ${what || "save"}`, id || text(f, "code", 40), async (d) => {
+    if (what === "delete") { await deletePromotion(d, id); return "Deleted. Orders that used it keep their discount." }
+    if (what === "pause" || what === "resume") { await run(d, `UPDATE promotion SET active = ?2 WHERE id = ?1`, id, what === "resume" ? 1 : 0); return what === "resume" ? "Resumed." : "Paused." }
+    const automatic = field(f, "how") === "automatic", type = field(f, "type")
+    if (type !== "percentage" && type !== "fixed" && type !== "free_shipping") return fail("Choose a kind of discount.")
+    const code = text(f, "code", 40).toUpperCase()
+    if (!automatic && !/^[A-Z0-9_-]{3,40}$/.test(code)) return fail("A code needs 3 to 40 letters, numbers, dashes or underscores.")
+    const description = text(f, "description", 120)
+    if (automatic && !description) return fail("Give the offer a name. Visitors see it at the top of the website.")
+    let value = 0
+    if (type === "percentage") value = whole(f, "percent", "Percent off", 1, 100) ?? fail("Enter the percentage to take off.")
+    if (type === "fixed") value = price(f, "amount", "the amount off") || fail("Enter the amount to take off.")
+    const day = (name: string, end: boolean) => {
+      const v = text(f, name, 10)
+      return /^\d{4}-\d{2}-\d{2}$/.test(v) ? zonedToUtc(v, end ? 23 * 60 + 59 : 0)?.toISOString() ?? null : null
+    }
+    const starts_at = day("starts", false), ends_at = day("ends", true)
+    if (starts_at && ends_at && ends_at < starts_at) return fail("The end date must be after the start date.")
+    const saved = await savePromotion(d, id || null, {
+      code: automatic ? "" : code, description, type, value, min_subtotal: price(f, "minimum", "the minimum spend") || null,
+      starts_at, ends_at, usage_limit: whole(f, "uses", "Total uses", 1, 1_000_000), active: on(f, "active"), automatic,
+    })
+    return saved ? (id ? "Saved." : "Added.") : fail("There is already a promotion with that code.")
+  })
+  revalidatePath("/promotions")
   return r
 }

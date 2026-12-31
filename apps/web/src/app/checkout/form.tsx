@@ -10,23 +10,24 @@ import { useReady } from "@/components/use-ready"
 import type { PayConfig } from "@/lib/server"
 import { beginCheckout, deliveryQuote } from "./actions"
 
-type Props = { config: PayConfig; siteKey: string; customer: { name: string; email: string } | null; subtotal: number; needsAddress: boolean; hasDigital: boolean; items: ReactNode; countries: { code: string; name: string }[] }
+type Props = { config: PayConfig; siteKey: string; customer: { name: string; email: string } | null; subtotal: number; initialDiscount: number; code: string | null; needsAddress: boolean; hasDigital: boolean; items: ReactNode; countries: { code: string; name: string }[] }
 
-export function CheckoutForm({ config, siteKey, customer, subtotal, needsAddress, hasDigital, items, countries }: Props) {
+export function CheckoutForm({ config, siteKey, customer, subtotal, initialDiscount, code, needsAddress, hasDigital, items, countries }: Props) {
   const router = useRouter()
   const ready = useReady()
   const { fields, pay } = useCard(config)
   const [country, setCountry] = useState("GB")
   const [shipping, setShipping] = useState<number | null>(needsAddress ? null : 0)
+  const [discount, setDiscount] = useState(initialDiscount)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ text: string; signIn?: boolean; n: number } | null>(null)
   useEffect(() => {
     if (!needsAddress) return
     let gone = false
-    deliveryQuote(country).then((q) => { if (!gone) setShipping(q.shipping) }).catch(() => {})
+    deliveryQuote(country).then((q) => { if (!gone) { setShipping(q.shipping); setDiscount(q.discount) } }).catch(() => {})
     return () => { gone = true }
   }, [country, needsAddress, subtotal])
-  const total = shipping === null ? null : subtotal + shipping
+  const total = shipping === null ? null : subtotal - discount + shipping
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -38,6 +39,7 @@ export function CheckoutForm({ config, siteKey, customer, subtotal, needsAddress
       // Asked every time: the server reuses the payment only while the bag and address still match it.
       const s = await beginCheckout(form)
       if ("error" in s) return fail(s.error, s.signIn)
+      if (s.free) return router.push("/account")
       const problem = await pay(s.clientSecret, String(form.get("card-name") || customer?.name || form.get("name") || ""), s.email)
       if (problem) return fail(problem)
       router.push(`/checkout/done?payment=${s.paymentId}`)
@@ -66,12 +68,12 @@ export function CheckoutForm({ config, siteKey, customer, subtotal, needsAddress
             <Field id="country" label="Country"><select id="country" name="country" className="input" value={country} onChange={(e) => { setShipping(null); setCountry(e.target.value) }} autoComplete="shipping country">{countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></Field>
           </fieldset>
         ) : null}
-        <h2 className="t27">Card payment</h2>
-        {fields}
+        {total === 0 ? null : <><h2 className="t27">Card payment</h2>
+        {fields}</>}
         <input type="hidden" name="expected" value={total ?? ""} />
         <Turnstile siteKey={siteKey} turn={error?.n} />
         {error ? <p className="note bad" role="alert">{error.text} {error.signIn ? <Link href="/account/sign-in?next=/checkout">Sign in</Link> : null}</p> : null}
-        <button className="btn wide" disabled={!ready || busy || total === null}>{busy ? "Please wait…" : total === null ? "Enter your address" : `Pay ${gbp(total)}   →`}</button>
+        <button className="btn wide" disabled={!ready || busy || total === null}>{busy ? "Please wait…" : total === null ? "Enter your address" : total === 0 ? "Get your book   →" : `Pay ${gbp(total)}   →`}</button>
         <p className="hint">By paying you agree to our <Link href="/terms">terms of use</Link>.{hasDigital ? " Your online book opens straight away and can’t be downloaded." : ""}</p>
       </div>
       <section className="panel">
@@ -79,6 +81,7 @@ export function CheckoutForm({ config, siteKey, customer, subtotal, needsAddress
         {items}
         <dl className="sum">
           <div><dt>Subtotal</dt><dd>{gbp(subtotal)}</dd></div>
+          {discount ? <div><dt>Discount ({code})</dt><dd>−{gbp(discount)}</dd></div> : null}
           <div><dt>{needsAddress ? "Delivery" : "Online access"}</dt><dd>{shipping === null ? "…" : shipping === 0 ? "Free" : gbp(shipping)}</dd></div>
           <div className="total"><dt>Total (GBP)</dt><dd>{total === null ? "…" : gbp(total)}</dd></div>
         </dl>

@@ -6,11 +6,11 @@ import { newVideoKey, videoKind, type Bucket } from "./videos.ts"
 export type Recording = {
   id: string; slug: string; title: string; description: string; category: string; video_key: string | null; video_status: "none" | "uploading" | "processing" | "ready" | "error"
   duration_s: number | null; thumb_key: string | null; art: string | null; visibility: "public" | "unlisted" | "attendees"; in_library: number; status: "draft" | "published"
-  is_sample: number; class_id: string | null; sort: number; published_at: string | null; created_at: string; updated_at: string; rtk_id: string | null
+  is_sample: number; class_id: string | null; sort: number; section: "class" | "duroos"; series_id: string | null; episode: number | null; speaker: string; published_at: string | null; created_at: string; updated_at: string; rtk_id: string | null
 }
 export type Chapter = { start_s: number; title: string }
 
-export const listRecordings = (db: D1, limit = 100) => all<Recording>(db, `SELECT * FROM recording WHERE status = 'published' AND in_library = 1 AND visibility <> 'unlisted' ORDER BY sort, published_at DESC LIMIT ?1`, limit)
+export const listRecordings = (db: D1, limit = 100) => all<Recording>(db, `SELECT * FROM recording WHERE section = 'class' AND status = 'published' AND in_library = 1 AND visibility <> 'unlisted' ORDER BY sort, published_at DESC LIMIT ?1`, limit)
 export const recordingBySlug = (db: D1, slug: string) => one<Recording>(db, `SELECT * FROM recording WHERE slug = ?1 AND status = 'published'`, slug)
 export const chaptersOf = (db: D1, id: string) => all<Chapter>(db, `SELECT start_s, title FROM recording_chapter WHERE recording_id = ?1 ORDER BY start_s`, id)
 
