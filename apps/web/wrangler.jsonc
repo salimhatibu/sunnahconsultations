@@ -33,7 +33,7 @@
     "EMAIL_FROM": "Sunnah Consultations <info@sunnahconsultations.co.uk>",
     "EMAIL_REPLY_TO": "sunnahconsultations@outlook.com",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAHJ7t2O81H-R4dBh",
-    "STRIPE_PUBLISHABLE_KEY": "pk_test_51UreO9HbV82fv33ZJUs5tlaCXiJytGsqQoBX3UNFwulYwwJTLGRZazPeqPMh8YUTyrbdxQPCopLVcmJUkAcTMfVT00K0sPJrYQ",
+    "STRIPE_PUBLISHABLE_KEY": "pk_live_51UsL7MQe5O3yHESvrAq8pDVLsrsewG6OFOXObm3uc3AXMeSyzrNUb9TzQUCXHabp6ygudUHa046EAC7WZ2Tbetk700dXEmPxeM",
     "LULU_ENVIRONMENT": "sandbox"
   }
 }
